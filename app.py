@@ -8,7 +8,9 @@ import re
 import gzip
 from datetime import datetime, date
 from functools import wraps
-from flask import Flask, request, jsonify, render_template, session, make_response
+from urllib.parse import quote
+from flask import Flask, request, jsonify, render_template, session, make_response, Response
+import base64
 from flask_cors import CORS
 from werkzeug.security import generate_password_hash, check_password_hash
 
@@ -163,6 +165,38 @@ def init_db():
             cursor.execute("ALTER TABLE leads ADD COLUMN fee_due_date TEXT DEFAULT ''")
         if "fee_remarks" not in columns:
             cursor.execute("ALTER TABLE leads ADD COLUMN fee_remarks TEXT DEFAULT ''")
+        if "photo" not in columns:
+            cursor.execute("ALTER TABLE leads ADD COLUMN photo TEXT DEFAULT ''")
+
+        # Permanent blocklist for deleted students so deleted records never return via imports/webhooks
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS deleted_records_blocklist (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                lead_id INTEGER,
+                record_type TEXT DEFAULT 'admitted',
+                name TEXT DEFAULT '',
+                phone TEXT DEFAULT '',
+                alt_phone TEXT DEFAULT '',
+                learner_code TEXT DEFAULT '',
+                course TEXT DEFAULT '',
+                deleted_by TEXT DEFAULT '',
+                deleted_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_blocklist_phone ON deleted_records_blocklist(phone);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_blocklist_code ON deleted_records_blocklist(learner_code);")
+
+        # Ensure any pre-existing soft-deleted rows are also represented in blocklist
+        cursor.execute("""
+            INSERT INTO deleted_records_blocklist (lead_id, record_type, name, phone, alt_phone, learner_code, course, deleted_by, deleted_at)
+            SELECT l.id, COALESCE(l.record_type, 'admitted'), COALESCE(l.name, ''), COALESCE(l.phone, ''), COALESCE(l.alt_phone, ''),
+                   COALESCE(l.learner_code, ''), COALESCE(l.course, ''), 'system', COALESCE(l.deleted_at, CURRENT_TIMESTAMP)
+            FROM leads l
+            WHERE l.is_deleted = 1
+              AND NOT EXISTS (
+                  SELECT 1 FROM deleted_records_blocklist b WHERE b.lead_id = l.id
+              )
+        """)
 
         # Monthly Exam Calling Students Table
         cursor.execute("""
@@ -181,6 +215,7 @@ def init_db():
                 exam_date TEXT,
                 exam_start_date TEXT,
                 exam_end_date TEXT,
+                photo TEXT DEFAULT '',
                 call_status TEXT DEFAULT 'NOT_CALLED',
                 last_called_by TEXT,
                 last_call_at TEXT,
@@ -196,6 +231,8 @@ def init_db():
             cursor.execute("ALTER TABLE exam_students ADD COLUMN exam_start_date TEXT")
         if "exam_end_date" not in exam_cols:
             cursor.execute("ALTER TABLE exam_students ADD COLUMN exam_end_date TEXT")
+        if "photo" not in exam_cols:
+            cursor.execute("ALTER TABLE exam_students ADD COLUMN photo TEXT DEFAULT ''")
 
         # Exam Month Settings Table (for admin visibility toggle & monthly archive)
         cursor.execute("""
@@ -270,73 +307,6 @@ def init_db():
             default_api_key = "focus_live_" + secrets.token_hex(12)
             cursor.execute("INSERT INTO settings (key, value) VALUES ('webhook_api_key', ?)", (default_api_key,))
 
-        # One-time seed for November 2026 Exam Calling Sheet (26 students, 25-28 Nov 2026)
-        cursor.execute("SELECT value FROM settings WHERE key = 'seed_nov2026_exam_sheet_v1'")
-        if not cursor.fetchone():
-            cursor.execute("""
-                DELETE FROM exam_students
-                WHERE month_code = '2026-11'
-                  AND remarks = 'November Monthly Final Exam'
-                  AND student_name IN ('BHAWNA', 'YOGITA', 'NAVJOT KAUR')
-            """)
-            cursor.execute("""
-                INSERT OR IGNORE INTO exam_month_settings
-                (month_code, month_name, exam_start_date, exam_end_date, is_visible_to_staff, is_active)
-                VALUES ('2026-11', 'November 2026', '2026-11-25', '2026-11-28', 1, 1)
-            """)
-            nov_sheet_students = [
-                ("3773007226013123", "REKHA KAUR", "9050010938", "7988558013", "HS-CIT"),
-                ("3782460226063023", "VIKRAMJEET SINGH", "9780982809", "7700000606", "HS-CIT"),
-                ("3783777026073123", "MEENAKSHI", "7206691536", "9356530299", "HS-CIT"),
-                ("3784532226090923", "KARANVEER SINGH", "8168000341", "9729691485", "HS-CIT"),
-                ("3785436026091623", "SUMIT", "7497062429", "7707954349", "HS-CIT"),
-                ("3786202826091623", "ANANYA", "8307493596", "", "HS-CIT"),
-                ("3786584126091623", "ARSHDEEP KAUR", "9996447708", "9034288529", "HS-CIT"),
-                ("3787017926093023", "AJAY", "7497088610", "9812350610", "HS-CIT"),
-                ("3787019026093023", "RAVI", "8930523119", "9812047203", "HS-CIT"),
-                ("2770021818121323", "ARSHDEEP KAUR", "7988624114", "9729820514", "HS-CIT ( A )"),
-                ("3271535022103185", "SACHIN", "9817958435", "", "HS-CIT ( A )"),
-                ("3665482525033123", "MANDEEP KAUR", "7496870362", "9896870362", "HS-CIT ( A )"),
-                ("3745981025081423", "FATEH SINGH", "9416754205", "8295320523", "HS-CIT ( A )"),
-                ("3758953825102323", "SUNIL KUMAR", "8818087477", "", "HS-CIT ( A )"),
-                ("3770260325120923", "LOVEPREET SINGH", "7206978796", "", "HS-CIT ( A )"),
-                ("3772920626013123", "PRINCE GOSWAMI", "9335031812", "8172945710", "HS-CIT ( A )"),
-                ("3774148426030523", "KHUSHMEET KAUR", "9988570167", "9530719014", "HS-CIT ( A )"),
-                ("3774174626030723", "RIDHIMA", "7404977148", "8307477148", "HS-CIT ( A )"),
-                ("3774392326033123", "PALAK", "8307268176", "9466001563", "HS-CIT ( A )"),
-                ("3774404126033123", "HARMANDEEP KAUR", "7015371409", "9466001627", "HS-CIT ( A )"),
-                ("3776185326033123", "ALISHA", "7404949618", "8307209055", "HS-CIT ( A )"),
-                ("3776325126041723", "PRIYANKA RANI", "8295684970", "9728784970", "HS-CIT ( A )"),
-                ("3777946526042723", "YASHU", "9466375706", "9306632509", "HS-CIT ( A )"),
-                ("3780157626052823", "TARUN KUMAR", "9306557947", "7082457947", "HS-CIT ( A )"),
-                ("3780157926052823", "VANSHDEEP", "9306557947", "7082457947", "HS-CIT ( A )"),
-                ("3781201926052823", "POOJA DEVI", "9991669475", "9996843190", "HS-CIT ( A )"),
-            ]
-            for lc, sname, ph, alt_ph, exam_course in nov_sheet_students:
-                cursor.execute(
-                    "SELECT id FROM exam_students WHERE month_code = '2026-11' AND learner_code = ?",
-                    (lc,)
-                )
-                if cursor.fetchone():
-                    continue
-                cursor.execute(
-                    "SELECT id, father_name, batch FROM leads WHERE learner_code = ? ORDER BY id DESC LIMIT 1",
-                    (lc,)
-                )
-                lead_row = cursor.fetchone()
-                st_id = lead_row["id"] if lead_row else None
-                f_name = lead_row["father_name"] if lead_row and lead_row["father_name"] else ""
-                b_name = lead_row["batch"] if lead_row and lead_row["batch"] else ""
-                cursor.execute("""
-                    INSERT INTO exam_students
-                    (month_code, month_name, student_id, student_name, father_name, phone, alt_phone, course, batch, learner_code, exam_date, exam_start_date, exam_end_date, call_status, remarks)
-                    VALUES ('2026-11', 'November 2026', ?, ?, ?, ?, ?, ?, ?, ?, '2026-11-25 to 2026-11-28', '2026-11-25', '2026-11-28', 'NOT_CALLED', '')
-                """, (st_id, sname, f_name, ph, alt_ph, exam_course, b_name, lc))
-
-            cursor.execute(
-                "INSERT OR REPLACE INTO settings (key, value) VALUES ('seed_nov2026_exam_sheet_v1', 'done')"
-            )
-
         # Auto-migration for users table permissions
         cursor.execute("PRAGMA table_info(users)")
         u_columns = [row[1] for row in cursor.fetchall()]
@@ -345,31 +315,27 @@ def init_db():
         if "theme_preference" not in u_columns:
             cursor.execute("ALTER TABLE users ADD COLUMN theme_preference TEXT DEFAULT 'light'")
 
-        # Permanent Default Accounts (guaranteed across every update/deploy)
-        view_only_perms = json.dumps({
-            "can_view": 1,
-            "can_edit": 0,
-            "can_delete": 0,
-            "can_restore": 0,
-            "can_import": 0,
-            "can_export": 0,
-            "can_manage_users": 0
-        })
-        permanent_accounts = [
-            ("Arsh (Manager)", "arsh", "arsh123", "manager", "9876500001", ""),
-            ("Mandeep", "mandeep", "mandeep123", "staff", "9876543210", view_only_perms),
-            ("Savita (Owner)", "savita", "savita123", "staff", "9876599999", view_only_perms),
-            ("Navdeep", "nav", "nav123", "staff", "", view_only_perms),
-            ("Arju", "arju", "arju123", "staff", "", view_only_perms),
-            ("Arshdeep", "arshdeep", "arshdeep123", "staff", "", view_only_perms),
-        ]
-        for full_name, uname, default_pwd, role_val, phone_val, perms_val in permanent_accounts:
-            cursor.execute("SELECT id FROM users WHERE LOWER(username) = LOWER(?)", (uname,))
-            if not cursor.fetchone():
+        # Default Users: Arsh (Manager) and staff
+        cursor.execute("SELECT id FROM users WHERE username = 'arsh'")
+        if not cursor.fetchone():
+            cursor.execute("""
+                INSERT INTO users (name, username, password_hash, role, phone)
+                VALUES (?, ?, ?, 'manager', ?)
+            """, ("Arsh (Manager)", "arsh", generate_password_hash("arsh123"), "9876500001"))
+
+        cursor.execute("SELECT COUNT(*) as count FROM users WHERE role = 'staff'")
+        staff_count = cursor.fetchone()["count"]
+        if staff_count == 0:
+            staff_members = [
+                ("Gurpreet Singh", "gurpreet", "staff123", "9876500002"),
+                ("Simran Kaur", "simran", "staff123", "9876500003"),
+                ("Aman Sharma", "aman", "staff123", "9876500004"),
+            ]
+            for name, uname, pwd, ph in staff_members:
                 cursor.execute("""
-                    INSERT INTO users (name, username, password_hash, role, phone, is_active, permissions)
-                    VALUES (?, ?, ?, ?, ?, 1, ?)
-                """, (full_name, uname, generate_password_hash(default_pwd), role_val, phone_val, perms_val))
+                    INSERT INTO users (name, username, password_hash, role, phone)
+                    VALUES (?, ?, ?, 'staff', ?)
+                """, (name, uname, generate_password_hash(pwd), ph))
 
         # Real-time Auto-Sync Tracking Table
         cursor.execute("""
@@ -650,6 +616,214 @@ def get_sync_version():
 
 
 # -------------------------------------------------------------
+# SHARED PHOTO, BLOCKLIST & BULK DELETE HELPERS
+# -------------------------------------------------------------
+def normalize_phone_digits(phone):
+    digits = "".join(c for c in str(phone or "") if c.isdigit())
+    return digits[-10:] if len(digits) >= 10 else digits
+
+
+def normalize_photo_data_url(raw_photo):
+    """Validate optional compressed base64 image data URL or empty clear string."""
+    if raw_photo is None:
+        return None, None
+    val = str(raw_photo).strip()
+    if val == "":
+        return "", None
+    if not re.match(r"^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\r\n]+$", val, flags=re.IGNORECASE):
+        return None, "Invalid student photo format. Please upload a JPG, PNG, or WebP image."
+    if len(val) > 450000:
+        return None, "Student photo is too large. Please choose a smaller image (under 300 KB)."
+    return val, None
+
+
+def attach_photo_meta(row_dict, is_exam=False):
+    """Strip heavy base64 photo string from list rows and expose lightweight has_photo + photo_url."""
+    photo_val = row_dict.pop("photo", "") or ""
+    version_tag = quote(str(row_dict.get("updated_at") or row_dict.get("last_call_at") or ""))
+    if is_exam:
+        lead_has_photo = bool(row_dict.pop("lead_has_photo", 0))
+        has_p = bool(photo_val) or lead_has_photo
+        row_dict["has_photo"] = has_p
+        row_dict["photo_url"] = f"/api/exam-photo/{row_dict['id']}?v={version_tag}" if has_p else ""
+    else:
+        has_p = bool(photo_val)
+        row_dict["has_photo"] = has_p
+        row_dict["photo_url"] = f"/api/student-photo/{row_dict['id']}?v={version_tag}" if has_p else ""
+    return row_dict
+
+
+def _serve_data_url_image(data_url):
+    if not data_url:
+        return jsonify({"error": "No photo"}), 404
+    m = re.match(r"^data:(image/[a-zA-Z0-9.+-]+);base64,(.+)$", data_url.strip(), flags=re.DOTALL)
+    if not m:
+        return jsonify({"error": "Invalid photo data"}), 404
+    try:
+        raw_bytes = base64.b64decode(m.group(2))
+    except Exception:
+        return jsonify({"error": "Corrupt photo data"}), 404
+    resp = make_response(raw_bytes)
+    resp.headers["Content-Type"] = m.group(1).lower()
+    resp.headers["Cache-Control"] = "private, max-age=300"
+    return resp
+
+
+def add_to_deleted_blocklist(cursor, rows, deleted_by=""):
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    for r in rows:
+        lid = r["id"]
+        rtype = r["record_type"] or "admitted"
+        name = (r["name"] or "").strip()
+        phone_norm = normalize_phone_digits(r["phone"] or "")
+        alt_norm = normalize_phone_digits(r["alt_phone"] or "")
+        code = (r["learner_code"] or "").strip()
+        course = (r["course"] or "").strip()
+
+        cursor.execute(
+            "SELECT id FROM deleted_records_blocklist WHERE (lead_id = ?) OR (phone = ? AND LOWER(name) = LOWER(?)) LIMIT 1",
+            (lid, phone_norm, name)
+        )
+        if not cursor.fetchone():
+            cursor.execute("""
+                INSERT INTO deleted_records_blocklist (lead_id, record_type, name, phone, alt_phone, learner_code, course, deleted_by, deleted_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (lid, rtype, name, phone_norm, alt_norm, code, course, deleted_by or "", now_str))
+
+
+def remove_from_deleted_blocklist(cursor, rows):
+    for r in rows:
+        lid = r["id"]
+        name = (r["name"] or "").strip()
+        phone_norm = normalize_phone_digits(r["phone"] or "")
+        code = (r["learner_code"] or "").strip()
+        cursor.execute("DELETE FROM deleted_records_blocklist WHERE lead_id = ?", (lid,))
+        if phone_norm and name:
+            cursor.execute("DELETE FROM deleted_records_blocklist WHERE phone = ? AND LOWER(name) = LOWER(?)", (phone_norm, name))
+        if code:
+            cursor.execute("DELETE FROM deleted_records_blocklist WHERE LOWER(TRIM(learner_code)) = LOWER(?)", (code,))
+
+
+def is_record_in_blocklist(cursor, name="", phone="", learner_code="", course=""):
+    name_clean = (name or "").strip()
+    phone_norm = normalize_phone_digits(phone)
+    code_clean = (learner_code or "").strip()
+    course_clean = (course or "").strip()
+
+    if code_clean:
+        cursor.execute("""
+            SELECT 1 FROM deleted_records_blocklist
+            WHERE LOWER(TRIM(learner_code)) = LOWER(?)
+              AND (LOWER(TRIM(COALESCE(course, ''))) = LOWER(?) OR TRIM(COALESCE(course, '')) = '' OR ? = '')
+            LIMIT 1
+        """, (code_clean, course_clean, course_clean))
+        if cursor.fetchone():
+            return True
+        cursor.execute("""
+            SELECT 1 FROM leads
+            WHERE is_deleted = 1 AND LOWER(TRIM(COALESCE(learner_code, ''))) = LOWER(?)
+              AND (LOWER(TRIM(COALESCE(course, ''))) = LOWER(?) OR TRIM(COALESCE(course, '')) = '' OR ? = '')
+            LIMIT 1
+        """, (code_clean, course_clean, course_clean))
+        if cursor.fetchone():
+            return True
+
+    if phone_norm and name_clean:
+        like_suffix = f"%{phone_norm}"
+        cursor.execute("""
+            SELECT 1 FROM deleted_records_blocklist
+            WHERE phone = ? AND LOWER(TRIM(name)) = LOWER(?)
+            LIMIT 1
+        """, (phone_norm, name_clean))
+        if cursor.fetchone():
+            return True
+        cursor.execute("""
+            SELECT 1 FROM leads
+            WHERE is_deleted = 1 AND (phone = ? OR phone LIKE ?) AND LOWER(TRIM(name)) = LOWER(?)
+            LIMIT 1
+        """, (phone_norm, like_suffix, name_clean))
+        if cursor.fetchone():
+            return True
+
+    return False
+
+
+def _clean_int_ids(raw_ids):
+    clean = []
+    for x in (raw_ids or []):
+        try:
+            v = int(x)
+            if v > 0:
+                clean.append(v)
+        except (ValueError, TypeError):
+            continue
+    return sorted(set(clean))
+
+
+def _chunked_in_delete(cursor, lead_ids, permanent=True, deleted_by="", record_type=None):
+    ids = _clean_int_ids(lead_ids)
+    if not ids:
+        return 0
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    total_affected = 0
+    for i in range(0, len(ids), 400):
+        batch = ids[i:i + 400]
+        placeholders = ",".join("?" for _ in batch)
+        type_clause = " AND record_type = ?" if record_type else ""
+        sel_params = list(batch) + ([record_type] if record_type else [])
+        cursor.execute(
+            f"SELECT id, record_type, name, phone, alt_phone, learner_code, course FROM leads WHERE id IN ({placeholders}){type_clause}",
+            sel_params
+        )
+        rows = cursor.fetchall()
+        if not rows:
+            continue
+        found_ids = [r["id"] for r in rows]
+        f_ph = ",".join("?" for _ in found_ids)
+        add_to_deleted_blocklist(cursor, rows, deleted_by=deleted_by)
+        if permanent:
+            cursor.execute(f"DELETE FROM call_logs WHERE lead_id IN ({f_ph})", found_ids)
+            cursor.execute(f"DELETE FROM exam_students WHERE student_id IN ({f_ph})", found_ids)
+            cursor.execute(f"DELETE FROM leads WHERE id IN ({f_ph})", found_ids)
+        else:
+            cursor.execute(
+                f"UPDATE leads SET is_deleted = 1, deleted_at = ?, updated_at = ? WHERE id IN ({f_ph})",
+                [now_str, now_str] + found_ids
+            )
+        total_affected += len(found_ids)
+    return total_affected
+
+
+@app.route("/api/student-photo/<int:lead_id>", methods=["GET"])
+@login_required
+def get_student_photo(lead_id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT photo FROM leads WHERE id = ?", (lead_id,))
+        row = cursor.fetchone()
+    if not row or not row["photo"]:
+        return jsonify({"error": "Photo not found"}), 404
+    return _serve_data_url_image(row["photo"])
+
+
+@app.route("/api/exam-photo/<int:exam_student_id>", methods=["GET"])
+@login_required
+def get_exam_student_photo(exam_student_id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT es.photo as exam_photo, l.photo as lead_photo
+            FROM exam_students es
+            LEFT JOIN leads l ON es.student_id = l.id
+            WHERE es.id = ?
+        """, (exam_student_id,))
+        row = cursor.fetchone()
+    if not row:
+        return jsonify({"error": "Not found"}), 404
+    return _serve_data_url_image(row["exam_photo"] or row["lead_photo"])
+
+
+# -------------------------------------------------------------
 # DIRECT API / WEBHOOK (OPTION B)
 # -------------------------------------------------------------
 @app.route("/api/webhook/lead", methods=["POST"])
@@ -676,6 +850,9 @@ def webhook_lead():
 
         if not name or not phone:
             return jsonify({"error": "Both 'name' and 'phone' are required fields."}), 400
+
+        if is_record_in_blocklist(cursor, name=name, phone=phone, course=course):
+            return jsonify({"success": True, "skipped": True, "message": "Student was previously deleted by Admin and will not be re-added."}), 200
 
         cursor.execute("""
             INSERT INTO leads (name, father_name, phone, alt_phone, email, course, batch, city, source, status)
@@ -823,6 +1000,7 @@ def manager_import_leads():
         cursor = conn.cursor()
         imported_count = 0
         skipped_count = 0
+        blocked_deleted_count = 0
         seen_in_upload = set()
 
         for rec in records:
@@ -838,22 +1016,31 @@ def manager_import_leads():
                 continue
             seen_in_upload.add(dedup_key)
 
-            # 2. Database-level de-duplication
+            # 1b. Never re-import records previously deleted by Admin
+            if is_record_in_blocklist(cursor, name=name_clean, phone=phone_clean, learner_code=code_clean, course=course_clean):
+                blocked_deleted_count += 1
+                continue
+
+            # 2. Database-level de-duplication (active records only; deleted records checked above)
             existing = None
             if code_clean:
                 cursor.execute("""
                     SELECT id, father_name, batch, alt_phone FROM leads
-                    WHERE learner_code = ? AND (course = ? OR course IS NULL)
+                    WHERE learner_code = ? AND (course = ? OR course IS NULL OR course = '')
+                      AND (is_deleted = 0 OR is_deleted IS NULL)
                     LIMIT 1
                 """, (code_clean, course_clean))
                 existing = cursor.fetchone()
 
             if not existing:
+                phone_norm = normalize_phone_digits(phone_clean)
                 cursor.execute("""
                     SELECT id, father_name, batch, alt_phone FROM leads
-                    WHERE phone = ? AND LOWER(name) = LOWER(?) AND (course = ? OR course IS NULL)
+                    WHERE (phone = ? OR phone LIKE ?) AND LOWER(name) = LOWER(?)
+                      AND (course = ? OR course IS NULL OR course = '')
+                      AND (is_deleted = 0 OR is_deleted IS NULL)
                     LIMIT 1
-                """, (phone_clean, name_clean, course_clean))
+                """, (phone_clean, f"%{phone_norm}" if phone_norm else phone_clean, name_clean, course_clean))
                 existing = cursor.fetchone()
 
             if existing:
@@ -886,10 +1073,10 @@ def manager_import_leads():
         conn.commit()
         bump_sync_version()
 
-    if imported_count == 0 and skipped_count > 0:
-        msg = f"All {skipped_count} student records in this file already exist in the portal! No duplicates were added."
-    elif skipped_count > 0:
-        msg = f"Import complete! {imported_count} new students added, and {skipped_count} duplicate records were skipped."
+    if imported_count == 0 and (skipped_count > 0 or blocked_deleted_count > 0):
+        msg = f"No new students added ({skipped_count} duplicates skipped, {blocked_deleted_count} previously deleted blocked)."
+    elif skipped_count > 0 or blocked_deleted_count > 0:
+        msg = f"Import complete! {imported_count} new students added ({skipped_count} duplicates, {blocked_deleted_count} previously deleted skipped)."
     else:
         msg = f"Successfully imported {imported_count} student records from {file.filename}!"
 
@@ -897,7 +1084,8 @@ def manager_import_leads():
         "success": True,
         "message": msg,
         "count": imported_count,
-        "duplicates_skipped": skipped_count
+        "duplicates_skipped": skipped_count,
+        "deleted_blocked": blocked_deleted_count
     })
 
 
@@ -913,9 +1101,10 @@ def staff_get_leads():
     search = request.args.get("search", "").strip()
     today_str = date.today().isoformat()
 
-    # Staff only gets the 6 allowed fields + status & remarks for calling
+    # Staff only gets the 6 allowed fields + status & remarks + photo metadata for calling
     query = """
-        SELECT l.id, l.name, l.father_name, l.phone, l.alt_phone, l.course, l.batch, l.city, l.status, l.next_followup_date, l.last_call_at,
+        SELECT l.id, l.name, l.father_name, l.phone, l.alt_phone, l.course, l.batch, l.city, l.status, l.next_followup_date, l.last_call_at, l.updated_at,
+               l.photo,
                (SELECT remarks FROM call_logs WHERE lead_id = l.id ORDER BY id DESC LIMIT 1) as last_remarks,
                (SELECT COALESCE(u.name, 'Staff') FROM call_logs cl LEFT JOIN users u ON cl.caller_id = u.id WHERE cl.lead_id = l.id ORDER BY cl.id DESC LIMIT 1) as last_caller_name,
                (SELECT COUNT(*) FROM call_logs WHERE lead_id = l.id) as total_calls
@@ -955,7 +1144,7 @@ def staff_get_leads():
         cursor = conn.cursor()
         cursor.execute(query, params)
         rows = cursor.fetchall()
-        leads = [dict(r) for r in rows]
+        leads = [attach_photo_meta(dict(r)) for r in rows]
 
         cursor.execute("SELECT DISTINCT course FROM leads WHERE course IS NOT NULL AND course != '' ORDER BY course ASC")
         courses = [r[0] for r in cursor.fetchall()]
@@ -978,7 +1167,7 @@ def staff_get_lead_detail(lead_id):
         cursor = conn.cursor()
         # Only select allowed fields
         cursor.execute("""
-            SELECT id, name, father_name, phone, alt_phone, course, batch, city, status, next_followup_date
+            SELECT id, name, father_name, phone, alt_phone, course, batch, city, status, next_followup_date, updated_at, photo
             FROM leads WHERE id = ?
         """, (lead_id,))
         lead = cursor.fetchone()
@@ -995,7 +1184,7 @@ def staff_get_lead_detail(lead_id):
         logs = [dict(r) for r in cursor.fetchall()]
 
         return jsonify({
-            "lead": dict(lead),
+            "lead": attach_photo_meta(dict(lead)),
             "logs": logs
         })
 
@@ -1003,8 +1192,6 @@ def staff_get_lead_detail(lead_id):
 @app.route("/api/staff/lead/<int:lead_id>/call", methods=["POST"])
 @login_required
 def staff_log_call(lead_id):
-    if session.get("username") == "savita":
-        return jsonify({"error": "Owner preview account is view-only."}), 403
     user_id = session["user_id"]
     data = request.json or {}
     status = data.get("status", "").strip()
@@ -1013,7 +1200,7 @@ def staff_log_call(lead_id):
 
     valid_statuses = [
         "NEW", "EXAM_INFORMED", "FEE_REMINDER", "FOLLOW_UP", "COMPLETED",
-        "RINGING", "SWITCHED_OFF", "NOT_INTERESTED", "WRONG_NUMBER", "ADMISSION_DONE", "INTERESTED", "OTHER"
+        "RINGING", "SWITCHED_OFF", "NOT_INTERESTED", "WRONG_NUMBER", "ADMISSION_DONE", "INTERESTED"
     ]
     if status not in valid_statuses:
         return jsonify({"error": "Invalid status."}), 400
@@ -1132,12 +1319,12 @@ def compute_staff_performance(cursor, today_str=None):
     cursor.execute("""
         SELECT u.id, u.name, u.phone, u.is_active,
                (
-                   (SELECT COUNT(*) FROM call_logs cl WHERE cl.caller_id = u.id AND DATE(cl.created_at) = ?) +
-                   (SELECT COUNT(*) FROM exam_students es WHERE es.last_called_by IN (u.name, u.username) AND DATE(es.last_call_at) = ?)
+                   SELECT COUNT(*) FROM call_logs cl
+                   WHERE cl.caller_id = u.id AND DATE(cl.created_at) = ?
                ) as calls_today,
                (
-                   (SELECT COUNT(*) FROM call_logs cl WHERE cl.caller_id = u.id) +
-                   (SELECT COUNT(*) FROM exam_students es WHERE es.last_called_by IN (u.name, u.username))
+                   SELECT COUNT(*) FROM call_logs cl
+                   WHERE cl.caller_id = u.id
                ) as total_calls,
                (
                    SELECT MAX(cl.created_at) FROM call_logs cl
@@ -1158,7 +1345,7 @@ def compute_staff_performance(cursor, today_str=None):
         FROM users u
         WHERE u.role = 'staff' AND LOWER(COALESCE(u.username, '')) != 'savita'
         ORDER BY u.id ASC
-    """, (today_str, today_str))
+    """, (today_str,))
 
     staff_list = []
     for r in cursor.fetchall():
@@ -1180,8 +1367,10 @@ def owner_staff_activity():
     with get_db() as conn:
         cursor = conn.cursor()
         staff_list = compute_staff_performance(cursor, today_str)
-        calls_today = sum((s.get("calls_today") or 0) for s in staff_list)
-        total_calls = sum((s.get("total_calls") or 0) for s in staff_list)
+        cursor.execute("SELECT COUNT(*) FROM call_logs WHERE DATE(created_at) = ?", (today_str,))
+        calls_today = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM call_logs")
+        total_calls = cursor.fetchone()[0]
 
     return jsonify({
         "success": True,
@@ -1222,9 +1411,7 @@ def manager_stats():
         total_trash = cursor.fetchone()[0]
 
         cursor.execute("SELECT COUNT(*) FROM call_logs WHERE DATE(created_at) = ?", (today_str,))
-        lead_calls_today = cursor.fetchone()[0]
-        cursor.execute("SELECT COUNT(*) FROM exam_students WHERE DATE(last_call_at) = ?", (today_str,))
-        calls_today = lead_calls_today + cursor.fetchone()[0]
+        calls_today = cursor.fetchone()[0]
 
         cursor.execute("SELECT COUNT(*) FROM leads WHERE status = 'FOLLOW_UP' AND DATE(next_followup_date) <= ? AND (is_deleted = 0 OR is_deleted IS NULL)", (today_str,))
         pending_followups = cursor.fetchone()[0]
@@ -1308,12 +1495,12 @@ def manager_get_leads():
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute(query, params)
-        leads = [dict(r) for r in cursor.fetchall()]
+        leads = [attach_photo_meta(dict(r)) for r in cursor.fetchall()]
 
-        cursor.execute("SELECT DISTINCT course FROM leads WHERE course IS NOT NULL AND course != '' ORDER BY course ASC")
+        cursor.execute("SELECT DISTINCT course FROM leads WHERE course IS NOT NULL AND course != '' AND (is_deleted = 0 OR is_deleted IS NULL) ORDER BY course ASC")
         courses = [r[0] for r in cursor.fetchall()]
 
-        cursor.execute("SELECT DISTINCT batch FROM leads WHERE batch IS NOT NULL AND batch != ''")
+        cursor.execute("SELECT DISTINCT batch FROM leads WHERE batch IS NOT NULL AND batch != '' AND (is_deleted = 0 OR is_deleted IS NULL)")
         raw_batches = [r[0] for r in cursor.fetchall()]
         batches = sort_batches(raw_batches)
 
@@ -1337,27 +1524,98 @@ def manager_create_lead():
     course = data.get("course", "").strip()
     batch = data.get("batch", "").strip()
     city = data.get("city", "").strip()
+    photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
+    if photo_err:
+        return jsonify({"error": photo_err}), 400
 
     if not name or not phone:
         return jsonify({"error": "Student Name and Phone Number are required"}), 400
 
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Check duplicate
-        cursor.execute("SELECT id FROM leads WHERE phone = ? AND LOWER(name) = LOWER(?)", (phone, name))
+        # Check active duplicate
+        cursor.execute(
+            "SELECT id FROM leads WHERE phone = ? AND LOWER(name) = LOWER(?) AND (is_deleted = 0 OR is_deleted IS NULL)",
+            (phone, name)
+        )
         if cursor.fetchone():
             return jsonify({"error": f"Student '{name}' with phone {phone} already exists in the portal!"}), 400
 
         cursor.execute("""
-            INSERT INTO leads (name, father_name, phone, alt_phone, email, course, batch, city, source, status, record_type)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'Manual / Manager', 'NEW', 'admitted')
-        """, (name, father_name, phone, alt_phone, email, course, batch, city))
+            INSERT INTO leads (name, father_name, phone, alt_phone, email, course, batch, city, photo, source, status, record_type, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Manual / Manager', 'NEW', 'admitted', ?)
+        """, (name, father_name, phone, alt_phone, email, course, batch, city, photo_clean or "", now_str))
         lead_id = cursor.lastrowid
         conn.commit()
         bump_sync_version()
 
     return jsonify({"success": True, "lead_id": lead_id, "message": "Lead added to shared directory successfully"})
+
+
+@app.route("/api/manager/leads/bulk-delete", methods=["POST"])
+@manager_required
+@permission_required("can_delete")
+def manager_bulk_delete_leads():
+    data = request.json or {}
+    lead_ids = data.get("ids") or []
+    permanent = bool(data.get("permanent", True))
+    if permanent and not user_has_permission("can_restore"):
+        return jsonify({"error": "Permission Denied: Permanent deletion requires restore/delete clearance."}), 403
+    if not lead_ids:
+        return jsonify({"error": "Please select at least one student to delete."}), 400
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        count = _chunked_in_delete(
+            cursor,
+            lead_ids,
+            permanent=permanent,
+            deleted_by=session.get("username") or "manager"
+        )
+        conn.commit()
+    if count == 0:
+        return jsonify({"error": "No matching student records found."}), 404
+    bump_sync_version()
+    if permanent:
+        return jsonify({
+            "success": True,
+            "deleted_count": count,
+            "message": f"{count} student record(s) permanently deleted and blocked from returning!"
+        })
+    return jsonify({
+        "success": True,
+        "deleted_count": count,
+        "message": f"{count} student record(s) moved to Recycle Bin!"
+    })
+
+
+@app.route("/api/manager/leads/<int:lead_id>/photo", methods=["POST"])
+@manager_required
+@permission_required("can_edit")
+def manager_update_lead_photo(lead_id):
+    data = request.json or {}
+    photo_clean, photo_err = normalize_photo_data_url(data.get("photo", ""))
+    if photo_err:
+        return jsonify({"error": photo_err}), 400
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, name FROM leads WHERE id = ?", (lead_id,))
+        row = cursor.fetchone()
+        if not row:
+            return jsonify({"error": "Student not found"}), 404
+        cursor.execute("UPDATE leads SET photo = ?, updated_at = ? WHERE id = ?", (photo_clean or "", now_str, lead_id))
+        conn.commit()
+    bump_sync_version()
+    msg = f"Photo updated for '{row['name']}'!" if photo_clean else f"Photo removed for '{row['name']}'."
+    return jsonify({
+        "success": True,
+        "has_photo": bool(photo_clean),
+        "photo_url": f"/api/student-photo/{lead_id}?v={quote(now_str)}" if photo_clean else "",
+        "message": msg
+    })
 
 
 @app.route("/api/manager/leads/<int:lead_id>", methods=["GET", "POST", "DELETE"])
@@ -1373,18 +1631,22 @@ def manager_manage_lead(lead_id):
             lead = cursor.fetchone()
             if not lead:
                 return jsonify({"error": "Student not found"}), 404
-            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            cursor.execute("UPDATE leads SET is_deleted = 1, deleted_at = ?, updated_at = ? WHERE id = ?", (now_str, now_str, lead_id))
+            permanent = (request.args.get("permanent", "0").strip() in ("1", "true", "yes")) or bool((request.json or {}).get("permanent"))
+            if permanent and not user_has_permission("can_restore"):
+                return jsonify({"error": "Permission Denied: Permanent deletion requires restore/delete clearance."}), 403
+            _chunked_in_delete(cursor, [lead_id], permanent=permanent, deleted_by=session.get("username") or "manager")
             conn.commit()
             bump_sync_version()
-            return jsonify({"success": True, "message": f"Student '{lead['name']}' moved to Recycle Bin. You can restore anytime!"})
+            if permanent:
+                return jsonify({"success": True, "message": f"Student '{lead['name']}' permanently deleted and blocked from returning."})
+            return jsonify({"success": True, "message": f"Student '{lead['name']}' moved to Recycle Bin (blocked from re-import)."})
 
         if request.method == "GET":
             cursor.execute("SELECT * FROM leads WHERE id = ?", (lead_id,))
             lead = cursor.fetchone()
             if not lead:
                 return jsonify({"error": "Student not found"}), 404
-            return jsonify({"lead": dict(lead)})
+            return jsonify({"lead": attach_photo_meta(dict(lead))})
 
         if request.method == "POST":
             if not user_has_permission("can_edit"):
@@ -1402,11 +1664,21 @@ def manager_manage_lead(lead_id):
                 return jsonify({"error": "Student Name and Primary Phone are required"}), 400
 
             now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            cursor.execute("""
-                UPDATE leads
-                SET name = ?, father_name = ?, phone = ?, alt_phone = ?, course = ?, batch = ?, city = ?, updated_at = ?
-                WHERE id = ?
-            """, (name, father_name, phone, alt_phone, course, batch, city, now_str, lead_id))
+            if "photo" in data:
+                photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
+                if photo_err:
+                    return jsonify({"error": photo_err}), 400
+                cursor.execute("""
+                    UPDATE leads
+                    SET name = ?, father_name = ?, phone = ?, alt_phone = ?, course = ?, batch = ?, city = ?, photo = ?, updated_at = ?
+                    WHERE id = ?
+                """, (name, father_name, phone, alt_phone, course, batch, city, photo_clean or "", now_str, lead_id))
+            else:
+                cursor.execute("""
+                    UPDATE leads
+                    SET name = ?, father_name = ?, phone = ?, alt_phone = ?, course = ?, batch = ?, city = ?, updated_at = ?
+                    WHERE id = ?
+                """, (name, father_name, phone, alt_phone, course, batch, city, now_str, lead_id))
             conn.commit()
             bump_sync_version()
             return jsonify({"success": True, "message": f"Student '{name}' details updated successfully!"})
@@ -1713,7 +1985,7 @@ def manager_get_enquiries():
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute(query, params)
-        enquiries = [dict(r) for r in cursor.fetchall()]
+        enquiries = [attach_photo_meta(dict(r)) for r in cursor.fetchall()]
 
     return jsonify({"enquiries": enquiries})
 
@@ -1732,6 +2004,9 @@ def manager_create_enquiry():
     source = data.get("source", "Walk-in Center").strip()
     notes = data.get("notes", "").strip()
     assigned_to = data.get("assigned_to", None)
+    photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
+    if photo_err:
+        return jsonify({"error": photo_err}), 400
 
     if not name or not phone:
         return jsonify({"error": "Candidate Name and Phone Number are required"}), 400
@@ -1749,14 +2024,46 @@ def manager_create_enquiry():
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("""
-            INSERT INTO leads (name, father_name, phone, alt_phone, city, course, source, notes, status, assigned_to, record_type, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, 'enquiry', ?, ?)
-        """, (name, father_name, phone, alt_phone, city, course, source, notes, assigned_to, now_str, now_str))
+            INSERT INTO leads (name, father_name, phone, alt_phone, city, course, source, notes, photo, status, assigned_to, record_type, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, 'enquiry', ?, ?)
+        """, (name, father_name, phone, alt_phone, city, course, source, notes, photo_clean or "", assigned_to, now_str, now_str))
         enquiry_id = cursor.lastrowid
         conn.commit()
         bump_sync_version()
 
     return jsonify({"success": True, "enquiry_id": enquiry_id, "message": "New Admission Inquiry added successfully!"})
+
+
+@app.route("/api/manager/enquiries/bulk-delete", methods=["POST"])
+@manager_required
+@permission_required("can_delete")
+def manager_bulk_delete_enquiries():
+    data = request.json or {}
+    ids = data.get("ids") or []
+    permanent = bool(data.get("permanent", True))
+    if permanent and not user_has_permission("can_restore"):
+        return jsonify({"error": "Permission Denied: Permanent deletion requires restore/delete clearance."}), 403
+    if not ids:
+        return jsonify({"error": "Please select at least one inquiry to delete."}), 400
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        count = _chunked_in_delete(
+            cursor,
+            ids,
+            permanent=permanent,
+            deleted_by=session.get("username") or "manager",
+            record_type="enquiry"
+        )
+        conn.commit()
+    if count == 0:
+        return jsonify({"error": "No matching inquiries found."}), 404
+    bump_sync_version()
+    return jsonify({
+        "success": True,
+        "deleted_count": count,
+        "message": f"{count} inquiry record(s) {'permanently deleted and blocked from returning' if permanent else 'moved to Recycle Bin'}!"
+    })
 
 
 @app.route("/api/manager/enquiries/<int:enquiry_id>/assign", methods=["POST"])
@@ -1787,18 +2094,22 @@ def manager_assign_enquiry(enquiry_id):
 @manager_required
 @permission_required("can_delete")
 def manager_delete_enquiry(enquiry_id):
+    permanent = (request.args.get("permanent", "0").strip() in ("1", "true", "yes")) or bool((request.json or {}).get("permanent"))
+    if permanent and not user_has_permission("can_restore"):
+        return jsonify({"error": "Permission Denied: Permanent deletion requires restore/delete clearance."}), 403
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("SELECT id, name FROM leads WHERE id = ? AND record_type = 'enquiry'", (enquiry_id,))
         lead = cursor.fetchone()
         if not lead:
             return jsonify({"error": "Inquiry not found"}), 404
-        now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-        cursor.execute("UPDATE leads SET is_deleted = 1, deleted_at = ?, updated_at = ? WHERE id = ?", (now_str, now_str, enquiry_id))
+        _chunked_in_delete(cursor, [enquiry_id], permanent=permanent, deleted_by=session.get("username") or "manager", record_type="enquiry")
         conn.commit()
         bump_sync_version()
 
-    return jsonify({"success": True, "message": f"Inquiry for '{lead['name']}' moved to Recycle Bin. You can restore anytime!"})
+    if permanent:
+        return jsonify({"success": True, "message": f"Inquiry for '{lead['name']}' permanently deleted and blocked from returning."})
+    return jsonify({"success": True, "message": f"Inquiry for '{lead['name']}' moved to Recycle Bin!"})
 
 
 # -------------------------------------------------------------
@@ -1855,7 +2166,7 @@ def staff_get_enquiries():
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute(query, params)
-        enquiries = [dict(r) for r in cursor.fetchall()]
+        enquiries = [attach_photo_meta(dict(r)) for r in cursor.fetchall()]
 
     return jsonify({"enquiries": enquiries})
 
@@ -1863,8 +2174,6 @@ def staff_get_enquiries():
 @app.route("/api/staff/enquiries", methods=["POST"])
 @login_required
 def staff_create_enquiry():
-    if session.get("username") == "savita":
-        return jsonify({"error": "Owner preview account is view-only."}), 403
     user_id = session["user_id"]
     data = request.json or {}
     name = data.get("name", "").strip()
@@ -1875,6 +2184,9 @@ def staff_create_enquiry():
     course = data.get("course", "").strip()
     source = data.get("source", "Walk-in Center").strip()
     notes = data.get("notes", "").strip()
+    photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
+    if photo_err:
+        return jsonify({"error": photo_err}), 400
 
     if not name or not phone:
         return jsonify({"error": "Candidate Name and Phone Number are required"}), 400
@@ -1884,9 +2196,9 @@ def staff_create_enquiry():
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute("""
-            INSERT INTO leads (name, father_name, phone, alt_phone, city, course, source, notes, status, assigned_to, record_type, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, 'enquiry', ?, ?)
-        """, (name, father_name, phone, alt_phone, city, course, source, notes, user_id, now_str, now_str))
+            INSERT INTO leads (name, father_name, phone, alt_phone, city, course, source, notes, photo, status, assigned_to, record_type, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, 'enquiry', ?, ?)
+        """, (name, father_name, phone, alt_phone, city, course, source, notes, photo_clean or "", user_id, now_str, now_str))
         enquiry_id = cursor.lastrowid
         conn.commit()
         bump_sync_version()
@@ -1897,8 +2209,6 @@ def staff_create_enquiry():
 @app.route("/api/enquiries/<int:enquiry_id>/status", methods=["POST"])
 @login_required
 def update_enquiry_status(enquiry_id):
-    if session.get("username") == "savita":
-        return jsonify({"error": "Owner preview account is view-only."}), 403
     user_id = session["user_id"]
     is_manager = session.get("role") == "manager"
     data = request.json or {}
@@ -1907,7 +2217,7 @@ def update_enquiry_status(enquiry_id):
     next_followup_date = data.get("next_followup_date", None)
     cancellation_reason = data.get("cancellation_reason", "").strip()
 
-    valid_statuses = ["NEW", "FOLLOW_UP", "ADMISSION_DONE", "CANCELLED", "RINGING", "VISIT_SCHEDULED", "OTHER"]
+    valid_statuses = ["NEW", "FOLLOW_UP", "ADMISSION_DONE", "CANCELLED", "RINGING", "VISIT_SCHEDULED"]
     if status not in valid_statuses:
         return jsonify({"error": "Invalid enquiry status"}), 400
 
@@ -1969,7 +2279,7 @@ def manager_get_trash():
             WHERE l.is_deleted = 1
             ORDER BY l.deleted_at DESC, l.id DESC
         """)
-        trash_items = [dict(r) for r in cursor.fetchall()]
+        trash_items = [attach_photo_meta(dict(r)) for r in cursor.fetchall()]
         return jsonify({"trash": trash_items, "total_deleted": len(trash_items)})
 
 
@@ -1979,13 +2289,14 @@ def manager_get_trash():
 def manager_restore_lead(lead_id):
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT id, name, record_type FROM leads WHERE id = ? AND is_deleted = 1", (lead_id,))
+        cursor.execute("SELECT id, name, phone, learner_code, record_type FROM leads WHERE id = ? AND is_deleted = 1", (lead_id,))
         lead = cursor.fetchone()
         if not lead:
             return jsonify({"error": "Record not found in Recycle Bin"}), 404
 
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         cursor.execute("UPDATE leads SET is_deleted = 0, deleted_at = NULL, updated_at = ? WHERE id = ?", (now_str, lead_id))
+        remove_from_deleted_blocklist(cursor, [lead])
         conn.commit()
         bump_sync_version()
         item_type = "Admitted student" if lead["record_type"] == "admitted" else "Inquiry"
@@ -1998,12 +2309,48 @@ def manager_restore_lead(lead_id):
 def manager_restore_all_trash():
     with get_db() as conn:
         cursor = conn.cursor()
+        cursor.execute("SELECT id, name, phone, learner_code FROM leads WHERE is_deleted = 1")
+        rows = cursor.fetchall()
         now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         cursor.execute("UPDATE leads SET is_deleted = 0, deleted_at = NULL, updated_at = ? WHERE is_deleted = 1", (now_str,))
         count = cursor.rowcount
+        remove_from_deleted_blocklist(cursor, rows)
         conn.commit()
         bump_sync_version()
         return jsonify({"success": True, "message": f"Successfully restored {count} records from Recycle Bin!"})
+
+
+@app.route("/api/manager/trash/bulk-permanent", methods=["POST"])
+@manager_required
+@permission_required("can_restore")
+def manager_bulk_permanent_delete_trash():
+    data = request.json or {}
+    ids = _clean_int_ids(data.get("ids") or [])
+    if not ids:
+        return jsonify({"error": "Select at least one record to permanently delete."}), 400
+    with get_db() as conn:
+        cursor = conn.cursor()
+        placeholders = ",".join("?" for _ in ids)
+        cursor.execute(f"SELECT id FROM leads WHERE is_deleted = 1 AND id IN ({placeholders})", ids)
+        valid_ids = [r["id"] for r in cursor.fetchall()]
+        count = _chunked_in_delete(cursor, valid_ids, permanent=True, deleted_by=session.get("username") or "manager")
+        conn.commit()
+    bump_sync_version()
+    return jsonify({"success": True, "deleted_count": count, "message": f"{count} record(s) permanently deleted and blocked from returning!"})
+
+
+@app.route("/api/manager/trash/empty", methods=["DELETE", "POST"])
+@manager_required
+@permission_required("can_restore")
+def manager_empty_trash():
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM leads WHERE is_deleted = 1")
+        ids = [r["id"] for r in cursor.fetchall()]
+        count = _chunked_in_delete(cursor, ids, permanent=True, deleted_by=session.get("username") or "manager")
+        conn.commit()
+    bump_sync_version()
+    return jsonify({"success": True, "deleted_count": count, "message": f"Recycle Bin emptied! {count} record(s) permanently deleted and blocked from returning."})
 
 
 @app.route("/api/manager/trash/<int:lead_id>/permanent", methods=["DELETE"])
@@ -2017,11 +2364,10 @@ def manager_permanent_delete_lead(lead_id):
         if not lead:
             return jsonify({"error": "Record not found in Recycle Bin"}), 404
 
-        cursor.execute("DELETE FROM leads WHERE id = ?", (lead_id,))
-        cursor.execute("DELETE FROM call_logs WHERE lead_id = ?", (lead_id,))
+        _chunked_in_delete(cursor, [lead_id], permanent=True, deleted_by=session.get("username") or "manager")
         conn.commit()
         bump_sync_version()
-        return jsonify({"success": True, "message": f"Record '{lead['name']}' permanently deleted."})
+        return jsonify({"success": True, "message": f"Record '{lead['name']}' permanently deleted and blocked from returning."})
 
 
 @app.route("/api/manager/settings", methods=["GET", "POST"])
@@ -2102,7 +2448,7 @@ def get_fees_students():
 
         query = """
             SELECT l.id, l.name, l.father_name, l.phone, l.alt_phone, l.course, l.batch, l.learner_code, l.city,
-                   l.fee_pending_amount, l.fee_due_date, l.fee_remarks, l.is_fee_pending, l.last_call_at,
+                   l.fee_pending_amount, l.fee_due_date, l.fee_remarks, l.is_fee_pending, l.last_call_at, l.updated_at, l.photo,
                    u.name as last_caller_name,
                    (SELECT remarks FROM call_logs WHERE lead_id = l.id ORDER BY id DESC LIMIT 1) as last_remarks,
                    (SELECT COUNT(*) FROM call_logs WHERE lead_id = l.id) as total_calls
@@ -2127,7 +2473,7 @@ def get_fees_students():
         fetched = cursor.fetchall()
 
         if is_real_manager:
-            rows = [dict(r) for r in fetched]
+            rows = [attach_photo_meta(dict(r)) for r in fetched]
         else:
             # Staff gets ONLY Student Name, Phone No, Address, and Course — nothing else
             rows = [
@@ -2257,6 +2603,43 @@ def remove_fee_pending():
 
     bump_sync_version()
     return jsonify({"success": True, "message": "Student removed from Fees Pending list!"})
+
+
+@app.route("/api/fees/bulk-remove", methods=["POST"])
+@login_required
+def bulk_remove_fee_pending():
+    is_real_manager = (
+        (session.get("role") == "manager" or session.get("username") == "arsh" or session.get("user_id") == 1)
+        and session.get("username") != "savita"
+    )
+    if not is_real_manager:
+        return jsonify({"error": "Only Manager can remove students from the Fees Pending list."}), 403
+
+    data = request.json or {}
+    ids = _clean_int_ids(data.get("ids") or [])
+    if not ids:
+        return jsonify({"error": "Please select at least one student."}), 400
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        count = 0
+        for i in range(0, len(ids), 400):
+            batch = ids[i:i + 400]
+            ph = ",".join("?" for _ in batch)
+            cursor.execute(f"""
+                UPDATE leads
+                SET is_fee_pending = 0,
+                    fee_pending_amount = '',
+                    fee_due_date = '',
+                    fee_remarks = '',
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id IN ({ph})
+            """, batch)
+            count += cursor.rowcount
+        conn.commit()
+
+    bump_sync_version()
+    return jsonify({"success": True, "removed_count": count, "message": f"Removed {count} student(s) from Fees Pending list!"})
 
 
 @app.route("/api/fees/log-call", methods=["POST"])
@@ -2551,32 +2934,38 @@ def get_exam_students():
 
     with get_db() as conn:
         cursor = conn.cursor()
-        query = "SELECT * FROM exam_students WHERE month_code = ?"
+        query = """
+            SELECT es.*,
+                   CASE WHEN l.photo IS NOT NULL AND l.photo != '' THEN 1 ELSE 0 END as lead_has_photo
+            FROM exam_students es
+            LEFT JOIN leads l ON es.student_id = l.id
+            WHERE es.month_code = ?
+        """
         params = [requested_month]
 
         if status_filter and status_filter != "ALL":
-            query += " AND call_status = ?"
+            query += " AND es.call_status = ?"
             params.append(status_filter)
 
         if search:
             query += """ AND (
-                student_name LIKE ? OR father_name LIKE ? OR phone LIKE ? OR 
-                alt_phone LIKE ? OR course LIKE ? OR batch LIKE ? OR learner_code LIKE ?
+                es.student_name LIKE ? OR es.father_name LIKE ? OR es.phone LIKE ? OR 
+                es.alt_phone LIKE ? OR es.course LIKE ? OR es.batch LIKE ? OR es.learner_code LIKE ?
             )"""
             w = f"%{search}%"
             params.extend([w, w, w, w, w, w, w])
 
         query += """ ORDER BY 
-            CASE call_status 
+            CASE es.call_status 
                 WHEN 'NOT_CALLED' THEN 0 
                 WHEN 'CALL_BACK' THEN 1 
                 WHEN 'CONFIRMED' THEN 2
                 ELSE 3 
-            END ASC, id ASC"""
+            END ASC, es.student_name ASC"""
         cursor.execute(query, params)
         students = []
         for r in cursor.fetchall():
-            sd = dict(r)
+            sd = attach_photo_meta(dict(r), is_exam=True)
             if not sd.get("exam_start_date") and sd.get("exam_date"):
                 s_dt, e_dt, _, err = resolve_exam_dates("", "", sd.get("exam_date"))
                 if not err:
@@ -2778,14 +3167,12 @@ def add_exam_student_from_leads():
 @app.route("/api/exams/students/<int:student_id>/call", methods=["POST"])
 @login_required
 def log_exam_student_call(student_id):
-    if session.get("username") == "savita":
-        return jsonify({"error": "Owner preview account is view-only."}), 403
     data = request.json or {}
     call_status = data.get("call_status", "").strip()
     remarks = data.get("remarks", "").strip()
     caller_name = session.get("name") or session.get("username") or "Staff"
 
-    valid_statuses = ["NOT_CALLED", "CONFIRMED", "ABSENT", "CALL_BACK", "FEE_ISSUE", "WRONG_NUMBER", "OTHER"]
+    valid_statuses = ["NOT_CALLED", "CONFIRMED", "ABSENT", "CALL_BACK", "FEE_ISSUE", "WRONG_NUMBER"]
     if call_status not in valid_statuses:
         return jsonify({"error": "Invalid call status"}), 400
 
@@ -2815,6 +3202,26 @@ def delete_exam_student(student_id):
     return jsonify({"success": True, "message": "Student removed from exam list."})
 
 
+@app.route("/api/exams/students/bulk-delete", methods=["POST"])
+@manager_required
+def bulk_delete_exam_students():
+    data = request.json or {}
+    ids = _clean_int_ids(data.get("ids") or [])
+    if not ids:
+        return jsonify({"error": "Please select at least one exam student to delete."}), 400
+    with get_db() as conn:
+        cursor = conn.cursor()
+        count = 0
+        for i in range(0, len(ids), 400):
+            batch = ids[i:i + 400]
+            ph = ",".join("?" for _ in batch)
+            cursor.execute(f"DELETE FROM exam_students WHERE id IN ({ph})", batch)
+            count += cursor.rowcount
+        conn.commit()
+    bump_sync_version()
+    return jsonify({"success": True, "deleted_count": count, "message": f"{count} student(s) removed from exam list."})
+
+
 @app.route("/api/exams/students/import", methods=["POST"])
 @manager_required
 def import_exam_students():
@@ -2839,22 +3246,6 @@ def import_exam_students():
     imported_count = 0
     records = []
 
-    def build_row_record(headers_list, row_values):
-        rec = {}
-        phone_cols = []
-        for idx, h in enumerate(headers_list):
-            if not h:
-                continue
-            raw_v = row_values[idx] if idx < len(row_values) and row_values[idx] is not None else ""
-            val = str(raw_v).strip()
-            if h in ("phone number", "phone", "mobile", "contact", "mobile number"):
-                if val:
-                    phone_cols.append(val)
-            elif h not in rec or not rec[h]:
-                rec[h] = val
-        rec["_phones"] = phone_cols
-        return rec
-
     try:
         if filename.endswith(".csv"):
             stream = io.StringIO(file.stream.read().decode("utf-8", errors="ignore"))
@@ -2863,7 +3254,8 @@ def import_exam_students():
             for row in reader:
                 if not row or not any(row):
                     continue
-                records.append(build_row_record(headers, row))
+                row_dict = {headers[i]: row[i].strip() if i < len(row) else "" for i in range(len(headers))}
+                records.append(row_dict)
         elif filename.endswith(".xlsx") or filename.endswith(".xls"):
             import openpyxl
             wb = openpyxl.load_workbook(file.stream, data_only=True)
@@ -2874,7 +3266,8 @@ def import_exam_students():
                 for r in rows[1:]:
                     if not r or not any(r):
                         continue
-                    records.append(build_row_record(headers, r))
+                    row_dict = {headers[i]: str(r[i]).strip() if i < len(r) and r[i] is not None else "" for i in range(len(headers))}
+                    records.append(row_dict)
 
         with get_db() as conn:
             cursor = conn.cursor()
@@ -2883,10 +3276,9 @@ def import_exam_students():
             for r in records:
                 sname = r.get("name") or r.get("student name") or r.get("student") or r.get("learner name") or ""
                 fname = r.get("father name") or r.get("father's name") or r.get("father") or ""
-                phones = r.get("_phones") or []
-                phone = r.get("mobile 1") or r.get("phone 1") or (phones[0] if len(phones) > 0 else "")
-                alt = r.get("alt mobile") or r.get("alt phone") or r.get("mobile 2") or r.get("phone 2") or (phones[1] if len(phones) > 1 else "")
-                course = r.get("course") or r.get("course name") or r.get("exam") or ""
+                phone = r.get("mobile") or r.get("phone") or r.get("contact") or r.get("mobile 1") or ""
+                alt = r.get("alt mobile") or r.get("alt phone") or r.get("mobile 2") or ""
+                course = r.get("course") or r.get("course name") or ""
                 batch = r.get("batch") or r.get("year") or ""
                 lcode = r.get("learner code") or r.get("roll no") or r.get("code") or ""
                 row_start = r.get("exam start date") or r.get("start date") or r.get("from date") or default_start
@@ -2898,15 +3290,17 @@ def import_exam_students():
                     continue
 
                 phone_clean = re.sub(r"[^0-9]", "", phone)[-10:]
-                alt_clean = re.sub(r"[^0-9]", "", alt)[-10:] if alt else ""
                 if not sname or len(phone_clean) < 10:
+                    continue
+
+                if is_record_in_blocklist(cursor, name=sname, phone=phone_clean, learner_code=lcode, course=course):
                     continue
 
                 cursor.execute("""
                     INSERT INTO exam_students 
                     (month_code, month_name, student_name, father_name, phone, alt_phone, course, batch, learner_code, exam_date, exam_start_date, exam_end_date)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """, (month_code, month_name, sname, fname, phone_clean, alt_clean, course, batch, lcode, comb_dt, s_dt, e_dt))
+                """, (month_code, month_name, sname, fname, phone_clean, alt, course, batch, lcode, comb_dt, s_dt, e_dt))
                 imported_count += 1
             conn.commit()
 
@@ -2922,6 +3316,8 @@ if __name__ == "__main__":
     print("================================================================")
     print(" FOCUS INSTITUTE - STUDENT CALLING & CRM PORTAL")
     print(f" Server running at: http://127.0.0.1:{port}")
-    print(" Default Accounts: arsh, mandeep, savita, nav, arju, arshdeep")
+    print(" Manager Login: arsh / arsh123")
+    print(" Staff Logins:  gurpreet / staff123, simran / staff123, aman / staff123")
+    print(" Staff Privacy: Restricted to 6 Fields (Name, Father, Phones, Course, Batch, Address)")
     print("================================================================")
     app.run(host="0.0.0.0", port=port, debug=False)
