@@ -492,11 +492,40 @@
             </div>
           </div>
 
+          <!-- Bulk Action Bar (Shown when students are selected) -->
+          <div id="mLeadsBulkBar" class="hidden mx-4 mb-2 px-4 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex flex-wrap items-center gap-2.5">
+              <span class="font-extrabold text-rose-800 flex items-center gap-1.5">
+                <i data-lucide="check-square" class="w-4 h-4"></i>
+                <span id="mLeadsSelectedCount">0 selected</span>
+              </span>
+              <button type="button" id="mLeadsSelectAllFilteredBtn" onclick="selectAllFilteredLeads()" class="hidden px-2.5 py-1 rounded-lg bg-white hover:bg-rose-100 text-rose-700 font-bold border border-rose-200 transition">
+                Select all
+              </button>
+              <button type="button" onclick="clearBulkSelection('leads')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-semibold border border-slate-200 transition">
+                Clear
+              </button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="bulkDeleteLeads(false)" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold transition flex items-center gap-1.5 border border-amber-200">
+                <i data-lucide="archive" class="w-3.5 h-3.5"></i>
+                <span>Move to Trash</span>
+              </button>
+              <button type="button" onclick="bulkDeleteLeads(true)" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs transition flex items-center gap-1.5">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>Delete Permanently</span>
+              </button>
+            </div>
+          </div>
+
           <div class="overflow-x-auto max-h-[600px] custom-scrollbar">
             <table class="w-full text-left border-collapse text-xs">
               <thead class="sticky top-0 bg-slate-50/95 backdrop-blur z-10 text-slate-600 uppercase font-bold border-b border-slate-200">
                 <tr>
-                  <th class="py-3.5 px-4">Student & Father Name</th>
+                  <th class="py-3.5 pl-4 pr-2 w-10">
+                    <input type="checkbox" id="mLeadsSelectAll" onchange="toggleSelectAllPage('leads', this.checked)" class="w-4 h-4 rounded accent-rose-600 cursor-pointer" title="Select all on this page" />
+                  </th>
+                  <th class="py-3.5 px-4">Student &amp; Photo</th>
                   <th class="py-3.5 px-4">Contact Numbers</th>
                   <th class="py-3.5 px-4">Course & Batch</th>
                   <th class="py-3.5 px-4">Address</th>
@@ -557,11 +586,31 @@
           </div>
         </div>
 
+        <div id="mEnqBulkBar" class="hidden px-4 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2.5">
+            <span class="font-extrabold text-rose-800 flex items-center gap-1.5">
+              <i data-lucide="check-square" class="w-4 h-4"></i>
+              <span id="mEnqSelectedCount">0 selected</span>
+            </span>
+            <button type="button" onclick="clearBulkSelection('enquiries')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-semibold border border-slate-200 transition">Clear</button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="bulkDeleteEnquiries(false)" class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-800 font-bold transition border border-amber-200">Move to Trash</button>
+            <button type="button" onclick="bulkDeleteEnquiries(true)" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs transition flex items-center gap-1.5">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span>Delete Permanently</span>
+            </button>
+          </div>
+        </div>
+
         <div class="bg-white rounded-3xl shadow-xs border border-slate-200/90 overflow-hidden">
           <div class="overflow-x-auto max-h-[600px] custom-scrollbar">
             <table class="w-full text-left border-collapse text-xs">
               <thead class="sticky top-0 bg-slate-50/95 backdrop-blur z-10 text-slate-600 uppercase font-bold border-b border-slate-200">
                 <tr>
+                  <th class="py-3.5 pl-4 pr-2 w-10">
+                    <input type="checkbox" id="mEnqSelectAll" onchange="toggleSelectAllPage('enquiries', this.checked)" class="w-4 h-4 rounded accent-rose-600 cursor-pointer" title="Select all enquiries" />
+                  </th>
                   <th class="py-3.5 px-4">Candidate & Father Name</th>
                   <th class="py-3.5 px-4">Contact Numbers</th>
                   <th class="py-3.5 px-4">Course & Source</th>
@@ -613,11 +662,29 @@
             </div>
           </div>
 
+          <!-- Bulk Action Bar (Fees) -->
+          <div id="mFeesBulkBar" class="hidden px-4 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2.5">
+              <span class="font-extrabold text-rose-800 flex items-center gap-1.5">
+                <i data-lucide="check-square" class="w-4 h-4"></i>
+                <span id="mFeesSelectedCount">0 selected</span>
+              </span>
+              <button type="button" onclick="clearBulkSelection('fees')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-semibold border border-slate-200 transition">Clear</button>
+            </div>
+            <button type="button" onclick="bulkRemoveFees()" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs transition flex items-center gap-1.5">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span>Remove Selected from Fees List</span>
+            </button>
+          </div>
+
           <!-- Fees Table (Admin Single List) -->
           <div class="overflow-x-auto border border-slate-100 rounded-2xl">
             <table class="w-full text-left border-collapse text-xs">
               <thead>
                 <tr class="bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100">
+                  <th class="py-3 pl-4 pr-2 w-10">
+                    <input type="checkbox" id="mFeesSelectAll" onchange="toggleSelectAllPage('fees', this.checked)" class="w-4 h-4 rounded accent-rose-600 cursor-pointer" title="Select all" />
+                  </th>
                   <th class="py-3 px-4">Student & Father</th>
                   <th class="py-3 px-3">Contact</th>
                   <th class="py-3 px-3">Address</th>
@@ -766,19 +833,36 @@
               </div>
             </div>
 
+            <!-- Bulk Action Bar (Exams) -->
+            <div id="mExamsBulkBar" class="hidden px-4 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="flex items-center gap-2.5">
+                <span class="font-extrabold text-rose-800 flex items-center gap-1.5">
+                  <i data-lucide="check-square" class="w-4 h-4"></i>
+                  <span id="mExamsSelectedCount">0 selected</span>
+                </span>
+                <button type="button" onclick="clearBulkSelection('exams')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-semibold border border-slate-200 transition">Clear</button>
+              </div>
+              <button type="button" onclick="bulkDeleteExamStudents()" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs transition flex items-center gap-1.5">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>Delete Selected from Exam List</span>
+              </button>
+            </div>
+
             <!-- Exam Students Table -->
             <div class="overflow-x-auto border border-slate-100 rounded-2xl">
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr class="bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100">
-                    <th class="py-3 px-3 w-12">Sr</th>
+                    <th class="py-3 pl-4 pr-2 w-10">
+                      <input type="checkbox" id="mExamSelectAll" onchange="toggleSelectAllPage('exams', this.checked)" class="w-4 h-4 rounded accent-rose-600 cursor-pointer" title="Select all" />
+                    </th>
                     <th class="py-3 px-4">Student & Father</th>
                     <th class="py-3 px-3">Contact</th>
                     <th class="py-3 px-3">Course / Roll No</th>
                     <th class="py-3 px-3">Exam Dates (Start - End)</th>
                     <th class="py-3 px-3">Call Status</th>
-                    <th class="py-3 px-4">Student Said / Remarks</th>
-                    <th class="py-3 px-4 text-right">Call Actions</th>
+                    <th class="py-3 px-4">Latest Remarks</th>
+                    <th class="py-3 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody id="mExamTableBody" class="divide-y divide-slate-100 text-slate-700">
@@ -970,21 +1054,6 @@
                 Cancelled
               </button>
             </div>
-
-            <div class="flex flex-wrap items-center gap-2">
-              <div class="inline-flex rounded-xl bg-slate-100 p-0.5 border border-slate-200 text-xs">
-                <button type="button" onclick="setStaffEnquiryScope('all')" id="sEnqScopeBtn-all" class="px-2.5 py-1 rounded-lg font-bold bg-white text-slate-900 shadow-xs transition">
-                  All Staff Enquiries
-                </button>
-                <button type="button" onclick="setStaffEnquiryScope('my')" id="sEnqScopeBtn-my" class="px-2.5 py-1 rounded-lg font-semibold text-slate-600 hover:text-slate-900 transition">
-                  My Enquiries
-                </button>
-              </div>
-              <button type="button" onclick="openModal('addEnquiryModal')" class="flex items-center gap-1.5 px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs transition">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                <span>Add My Enquiry</span>
-              </button>
-            </div>
           </div>
 
           <!-- Search Input -->
@@ -1146,14 +1215,13 @@
               <table class="w-full text-left border-collapse text-xs">
                 <thead>
                   <tr class="bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100">
-                    <th class="py-3 px-3 w-12">Sr</th>
                     <th class="py-3 px-4">Student & Father</th>
                     <th class="py-3 px-3">Contact</th>
                     <th class="py-3 px-3">Course / Roll No</th>
                     <th class="py-3 px-3">Exam Dates (Start - End)</th>
                     <th class="py-3 px-3">Call Status</th>
-                    <th class="py-3 px-4">Student Said / Remarks</th>
-                    <th class="py-3 px-4 text-right">Call Actions</th>
+                    <th class="py-3 px-4">Latest Remarks</th>
+                    <th class="py-3 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody id="sExamTableBody" class="divide-y divide-slate-100 text-slate-700">
@@ -1501,14 +1569,17 @@
   <!-- CALL ACTION / LOG MODAL (EXAM & FEE WORKFLOW) -->
   <div id="callModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
     <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[90vh]">
-      <div class="bg-slate-900 text-white p-5 flex items-center justify-between">
-        <div>
-          <h3 class="text-lg font-bold" id="cModalStudentName">Student Name</h3>
-          <p class="text-xs text-slate-300" id="cModalFatherName">Father: -</p>
-          <p class="text-xs text-slate-400" id="cModalStudentPhone">Primary: -</p>
-          <p class="text-[11px] text-amber-400 font-semibold mt-0.5" id="cModalCourseBatch">Course • Batch</p>
+      <div class="bg-slate-900 text-white p-5 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div id="cModalStudentPhotoWrap" class="shrink-0"></div>
+          <div class="min-w-0">
+            <h3 class="text-lg font-bold truncate" id="cModalStudentName">Student Name</h3>
+            <p class="text-xs text-slate-300" id="cModalFatherName">Father: -</p>
+            <p class="text-xs text-slate-400" id="cModalStudentPhone">Primary: -</p>
+            <p class="text-[11px] text-amber-400 font-semibold mt-0.5" id="cModalCourseBatch">Course • Batch</p>
+          </div>
         </div>
-        <button onclick="closeModal('callModal')" class="p-1.5 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition">
+        <button onclick="closeModal('callModal')" class="p-1.5 text-slate-400 hover:text-white rounded-xl hover:bg-slate-800 transition shrink-0">
           <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
@@ -1528,8 +1599,7 @@
         </a>
       </div>
 
-      <form onsubmit="handleCallSubmit(event)" class="flex flex-col flex-1 min-h-0">
-        <div class="p-5 overflow-y-auto space-y-3.5 flex-1 custom-scrollbar">
+      <form onsubmit="handleCallSubmit(event)" class="p-5 overflow-y-auto space-y-4 flex-1 custom-scrollbar">
         <input type="hidden" id="cModalLeadId" />
 
         <!-- Status Selector for Admitted Students -->
@@ -1560,10 +1630,6 @@
               <input type="radio" name="callStatus" value="SWITCHED_OFF" onchange="toggleFollowupDate()" required class="text-indigo-600" />
               <span class="font-medium text-slate-600">Switched Off</span>
             </label>
-            <label class="col-span-2 border border-slate-200 p-2.5 rounded-xl cursor-pointer hover:bg-slate-50 flex items-center gap-2">
-              <input type="radio" name="callStatus" value="OTHER" onchange="toggleFollowupDate()" required class="text-purple-600" />
-              <span class="font-semibold text-purple-700">Other (Mention details in notes below)</span>
-            </label>
           </div>
         </div>
 
@@ -1577,23 +1643,18 @@
           </div>
         </div>
 
-        <div id="otherOutcomeHint" class="hidden p-2.5 bg-purple-50 border border-purple-200 rounded-xl text-[11px] font-semibold text-purple-800">
-          Selected Other: Please mention what was discussed with the student/parent in Discussion Remarks below.
+        <div>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1">Discussion Remarks / Notes *</label>
+          <textarea id="cModalRemarks" required rows="3" placeholder="Enter discussion summary (e.g. Informed regarding exam date, or fee payment promised by Monday...)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
         </div>
 
         <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1" id="cModalRemarksLabel">Discussion Remarks / Notes *</label>
-          <textarea id="cModalRemarks" required rows="3" placeholder="Enter discussion summary (e.g. Informed regarding exam date, fee promised by Monday, or any other detail...)" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"></textarea>
+          <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">Previous Call History</label>
+          <div id="cModalHistory" class="space-y-2 max-h-36 overflow-y-auto pr-1 text-xs"></div>
         </div>
 
-        <div>
-          <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Previous Call History</label>
-          <div id="cModalHistory" class="space-y-2 max-h-28 overflow-y-auto pr-1 text-xs"></div>
-        </div>
-        </div>
-
-        <div class="p-4 pt-2 border-t border-slate-100 bg-white shrink-0">
-          <button type="submit" class="w-full py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition text-xs">
+        <div class="pt-2">
+          <button type="submit" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-md transition">
             Save Calling Remarks
           </button>
         </div>
@@ -1613,6 +1674,20 @@
         <button onclick="closeModal('addLeadModal')" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
       <form onsubmit="handleAddLeadSubmit(event)" class="p-5 space-y-3.5 text-xs">
+        <div class="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+          <div id="addLeadPhotoPreview" class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-black text-lg overflow-hidden border border-slate-200 shrink-0">
+            <i data-lucide="user" class="w-6 h-6"></i>
+          </div>
+          <div class="flex-1 min-w-0 space-y-1.5">
+            <div class="font-bold text-slate-800">Student Photo</div>
+            <input type="file" id="addLeadPhotoFile" accept="image/*" class="hidden" onchange="onPhotoFileSelected(this, 'addLead')" />
+            <input type="hidden" id="addLeadPhotoData" value="" />
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="document.getElementById('addLeadPhotoFile').click()" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition text-[11px]">Upload Photo</button>
+              <button type="button" id="addLeadPhotoClearBtn" onclick="clearStudentPhotoInput('addLead')" class="hidden px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold border border-rose-200 transition text-[11px]">Remove</button>
+            </div>
+          </div>
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="block font-bold text-slate-600 mb-1">Student Name *</label>
@@ -1792,6 +1867,20 @@
       </div>
 
       <form onsubmit="handleAddEnquirySubmit(event)" class="p-6 space-y-3 text-xs">
+        <div class="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+          <div id="enqPhotoPreview" class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center font-black overflow-hidden border border-slate-200 shrink-0">
+            <i data-lucide="user" class="w-5 h-5"></i>
+          </div>
+          <div class="flex-1 space-y-1">
+            <div class="font-bold text-slate-800">Student Photo (Optional)</div>
+            <input type="file" id="enqPhotoFile" accept="image/*" class="hidden" onchange="onPhotoFileSelected(this, 'enq')" />
+            <input type="hidden" id="enqPhotoData" value="" />
+            <div class="flex items-center gap-1.5">
+              <button type="button" onclick="document.getElementById('enqPhotoFile').click()" class="px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-bold transition text-[11px]">Upload Photo</button>
+              <button type="button" id="enqPhotoClearBtn" onclick="clearStudentPhotoInput('enq')" class="hidden px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold border border-rose-200 transition text-[11px]">Remove</button>
+            </div>
+          </div>
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="block font-bold text-slate-700 mb-1">Student / Candidate Name *</label>
@@ -1968,10 +2057,6 @@
               <input type="radio" name="eqCallStatus" value="ADMISSION_DONE" onchange="toggleEqFollowupDate()" class="text-emerald-600" />
               <span class="font-bold text-emerald-700">Admission Done</span>
             </label>
-            <label class="col-span-2 border border-slate-200 p-2.5 rounded-xl cursor-pointer hover:bg-slate-50 flex items-center gap-2">
-              <input type="radio" name="eqCallStatus" value="OTHER" onchange="toggleEqFollowupDate()" class="text-purple-600" />
-              <span class="font-semibold text-purple-700">Other (Mention details in remarks below)</span>
-            </label>
           </div>
         </div>
 
@@ -2011,6 +2096,21 @@
 
       <form onsubmit="handleEditStudentSubmit(event)" class="p-6 space-y-3 text-xs">
         <input type="hidden" id="editStudentId" />
+        <div class="flex items-center gap-3.5 p-3 rounded-2xl bg-slate-50 border border-slate-200">
+          <div id="editStudentPhotoPreview" class="w-16 h-16 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-black text-xl overflow-hidden border border-slate-200 shrink-0">
+            <i data-lucide="user" class="w-7 h-7"></i>
+          </div>
+          <div class="flex-1 min-w-0 space-y-1.5">
+            <div class="font-bold text-slate-800">Student Photo</div>
+            <p class="text-[11px] text-slate-500">Upload passport / profile photo for this student record</p>
+            <input type="file" id="editStudentPhotoFile" accept="image/*" class="hidden" onchange="onPhotoFileSelected(this, 'editStudent')" />
+            <input type="hidden" id="editStudentPhotoData" value="" />
+            <div class="flex flex-wrap items-center gap-1.5">
+              <button type="button" onclick="document.getElementById('editStudentPhotoFile').click()" class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold transition text-[11px]">Upload / Change Photo</button>
+              <button type="button" id="editStudentPhotoClearBtn" onclick="clearStudentPhotoInput('editStudent')" class="hidden px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold border border-rose-200 transition text-[11px]">Remove Photo</button>
+            </div>
+          </div>
+        </div>
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="block font-bold text-slate-700 mb-1">Student Name *</label>
@@ -2561,8 +2661,8 @@
             <i data-lucide="phone-call" class="w-5 h-5 text-white"></i>
           </div>
           <div>
-            <h3 class="text-base font-black tracking-tight">Exam Call Action &amp; Student Response</h3>
-            <p class="text-[11px] text-indigo-100 font-medium">Record call result and type what the student said</p>
+            <h3 class="text-base font-black tracking-tight">Exam Calling & Confirmation</h3>
+            <p class="text-[11px] text-indigo-100 font-medium">Confirm exam attendance and details</p>
           </div>
         </div>
         <button onclick="closeModal('logExamCallModal')" class="p-1 rounded-xl hover:bg-white/20 text-white/80 hover:text-white transition">
@@ -2573,11 +2673,11 @@
       <form onsubmit="handleExamCallSubmit(event)" class="p-5 space-y-3.5 text-xs">
         <input type="hidden" id="logExamStudentId" />
 
-        <div class="bg-indigo-50 border border-indigo-100 p-3 rounded-2xl flex items-center justify-between gap-2">
+        <div class="bg-indigo-50 border border-indigo-100 p-3 rounded-2xl flex items-center justify-between">
           <div>
             <div class="text-[10px] font-bold text-indigo-600 uppercase">Exam Student</div>
             <div class="text-sm font-black text-slate-800" id="logExamStudentName">--</div>
-            <div class="text-[11px] text-slate-500 font-mono" id="logExamPhone">--</div>
+            <div class="text-[11px] text-slate-500" id="logExamPhone">--</div>
           </div>
           <div class="text-right">
             <div class="text-[10px] font-bold text-indigo-600 uppercase">Exam Dates</div>
@@ -2586,7 +2686,7 @@
         </div>
 
         <div>
-          <label class="block font-bold text-slate-700 mb-1">Attendance / Call Status <span class="text-rose-500">*</span></label>
+          <label class="block font-bold text-slate-700 mb-1">Attendance / Confirmation Status <span class="text-rose-500">*</span></label>
           <select id="logExamCallStatus" required class="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500 focus:outline-none">
             <option value="CONFIRMED">✅ Confirmed (Will attend exam)</option>
             <option value="NOT_CALLED">⏳ Not Called Yet</option>
@@ -2594,26 +2694,17 @@
             <option value="CALL_BACK">🔁 Call Back Later</option>
             <option value="FEE_ISSUE">⚠️ Fee Issue / Cannot pay exam fee</option>
             <option value="WRONG_NUMBER">📵 Switched Off / Wrong Number</option>
-            <option value="OTHER">📝 Other (Mention in notes below)</option>
           </select>
         </div>
 
         <div>
-          <div class="flex items-center justify-between mb-1">
-            <label class="block font-bold text-slate-700">What did the student say? (Call Notes) <span class="text-rose-500">*</span></label>
-          </div>
-          <div class="flex flex-wrap gap-1.5 mb-2">
-            <button type="button" onclick="setExamCallQuickNote('Confirmed, will attend exam')" class="px-2 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-[10px] font-bold border border-emerald-200 transition">Confirmed, will attend</button>
-            <button type="button" onclick="setExamCallQuickNote('Asked to call back later')" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-[10px] font-bold border border-amber-200 transition">Call back later</button>
-            <button type="button" onclick="setExamCallQuickNote('Phone switched off / Not reachable')" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[10px] font-bold border border-slate-200 transition">Switched off</button>
-            <button type="button" onclick="setExamCallQuickNote('Will not give exam this month')" class="px-2 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold border border-rose-200 transition">Not giving exam</button>
-          </div>
-          <textarea id="logExamRemarks" rows="3" required placeholder="Type what the student said after call (e.g. Coming on 25 Nov, Parent said call tomorrow, Pending fee issue...)" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-700"></textarea>
+          <label class="block font-bold text-slate-700 mb-1">Calling Remarks / Hall Ticket Notes <span class="text-rose-500">*</span></label>
+          <textarea id="logExamRemarks" rows="2" required placeholder="e.g. Student confirmed, will arrive 30 mins before exam..." class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 focus:outline-none text-slate-700"></textarea>
         </div>
 
         <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
           <button type="button" onclick="closeModal('logExamCallModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-600 transition">Cancel</button>
-          <button type="submit" id="btnSaveExamCall" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold text-white shadow-xs transition">Save Call Response</button>
+          <button type="submit" id="btnSaveExamCall" class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 font-bold text-white shadow-xs transition">Save Exam Status</button>
         </div>
       </form>
     </div>
@@ -2638,6 +2729,10 @@
             <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
             <span>Restore All</span>
           </button>
+          <button type="button" onclick="emptyTrashPermanently()" id="trashEmptyBtn" class="hidden px-3.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-sm transition">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>Empty Permanently</span>
+          </button>
           <button onclick="closeModal('trashModal')" class="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-white/10 transition">
             <i data-lucide="x" class="w-5 h-5"></i>
           </button>
@@ -2645,6 +2740,17 @@
       </div>
 
       <div class="p-4 flex-1 overflow-y-auto custom-scrollbar space-y-3">
+        <div id="trashBulkBar" class="hidden px-4 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2.5">
+            <span class="font-extrabold text-rose-800" id="trashSelectedCount">0 selected</span>
+            <button type="button" onclick="clearBulkSelection('trash')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-semibold border border-slate-200 transition">Clear</button>
+          </div>
+          <button type="button" onclick="bulkPermanentDeleteTrash()" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs transition flex items-center gap-1.5">
+            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            <span>Delete Selected Permanently</span>
+          </button>
+        </div>
+
         <div id="trashEmptyState" class="hidden text-center py-12 space-y-2">
           <div class="w-16 h-16 rounded-full bg-slate-100 text-slate-400 mx-auto flex items-center justify-center">
             <i data-lucide="trash-2" class="w-8 h-8"></i>
@@ -2657,6 +2763,9 @@
           <table class="w-full text-left border-collapse text-xs">
             <thead>
               <tr class="bg-slate-100/80 text-slate-600 uppercase font-semibold border-b border-slate-200">
+                <th class="py-3 pl-4 pr-2 w-10">
+                  <input type="checkbox" id="trashSelectAll" onchange="toggleSelectAllPage('trash', this.checked)" class="w-4 h-4 rounded accent-rose-600 cursor-pointer" title="Select all" />
+                </th>
                 <th class="py-3 px-4">Record Type</th>
                 <th class="py-3 px-4">Candidate / Student</th>
                 <th class="py-3 px-4">Contact Numbers</th>
@@ -2676,6 +2785,30 @@
         <button type="button" onclick="closeModal('trashModal')" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-semibold rounded-xl transition">
           Close
         </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- STUDENT PHOTO PREVIEW LIGHTBOX MODAL -->
+  <div id="photoPreviewModal" class="hidden fixed inset-0 bg-slate-900/75 backdrop-blur-sm z-50 flex items-center justify-center p-4" onclick="if(event.target === this) closeModal('photoPreviewModal')">
+    <div class="bg-white rounded-3xl max-w-sm w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="p-4 bg-slate-900 text-white flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h3 class="text-sm font-black truncate" id="photoPreviewName">Student Photo</h3>
+          <p class="text-[11px] text-slate-300 truncate" id="photoPreviewSub">--</p>
+        </div>
+        <button onclick="closeModal('photoPreviewModal')" class="p-1 text-slate-300 hover:text-white rounded-lg hover:bg-white/10 transition shrink-0">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-5 flex flex-col items-center gap-4 bg-slate-50">
+        <div class="w-64 h-64 rounded-2xl overflow-hidden bg-white border border-slate-200 shadow-sm flex items-center justify-center">
+          <img id="photoPreviewImg" src="" alt="Student Photo" class="w-full h-full object-cover" />
+        </div>
+        <div class="flex items-center gap-2 w-full justify-end">
+          <button type="button" id="photoPreviewEditBtn" onclick="editFromPhotoPreview()" class="hidden px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition">Change Photo</button>
+          <button type="button" onclick="closeModal('photoPreviewModal')" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition">Close</button>
+        </div>
       </div>
     </div>
   </div>
@@ -2906,6 +3039,7 @@
       examStudentsList = [];
       ownerAdmittedFiltered = [];
       ownerStaffPerformance = [];
+      Object.values(bulkSelectionSets).forEach(s => s.clear());
       currentDataVersion = null;
       mCurrentPage = 1;
       sCurrentPage = 1;
@@ -2918,6 +3052,272 @@
       if (ownerSec) ownerSec.classList.add('hidden');
       document.getElementById('authNav').classList.add('hidden');
       lucide.createIcons({ root: document.getElementById('loginSection') });
+    }
+
+    // ----------------------------------------------------------------
+    // SHARED STUDENT PHOTO & BULK SELECTION HELPERS
+    // ----------------------------------------------------------------
+    let editStudentPhotoChanged = false;
+    let photoPreviewEditLeadId = null;
+
+    const bulkSelectionSets = {
+      leads: new Set(),
+      enquiries: new Set(),
+      fees: new Set(),
+      exams: new Set(),
+      trash: new Set()
+    };
+
+    const BULK_SCOPE_CONFIG = {
+      leads: { barId: 'mLeadsBulkBar', countId: 'mLeadsSelectedCount', selectAllId: 'mLeadsSelectAll' },
+      enquiries: { barId: 'mEnqBulkBar', countId: 'mEnqSelectedCount', selectAllId: 'mEnqSelectAll' },
+      fees: { barId: 'mFeesBulkBar', countId: 'mFeesSelectedCount', selectAllId: 'mFeesSelectAll' },
+      exams: { barId: 'mExamsBulkBar', countId: 'mExamsSelectedCount', selectAllId: 'mExamSelectAll' },
+      trash: { barId: 'trashBulkBar', countId: 'trashSelectedCount', selectAllId: 'trashSelectAll' }
+    };
+
+    function getVisibleIdsForBulkScope(scope) {
+      if (scope === 'leads') {
+        const start = (mCurrentPage - 1) * mPageSize;
+        return (managerLeads || []).slice(start, start + mPageSize).map(x => Number(x.id));
+      }
+      if (scope === 'enquiries') return (managerEnquiries || []).map(x => Number(x.id));
+      if (scope === 'fees') return (getFilteredFeesForScope() || []).map(x => Number(x.id));
+      if (scope === 'exams') return (getFilteredExamsForScope() || []).map(x => Number(x.id));
+      if (scope === 'trash') return (cachedTrashItems || []).map(x => Number(x.id));
+      return [];
+    }
+
+    function getFilteredFeesForScope() {
+      const q = (document.getElementById('mFeeSearchInput')?.value || '').toLowerCase().trim();
+      let list = feesStudentsList || [];
+      if (q) {
+        list = list.filter(s =>
+          (s.name && s.name.toLowerCase().includes(q)) ||
+          (s.father_name && s.father_name.toLowerCase().includes(q)) ||
+          (s.phone && s.phone.includes(q)) ||
+          (s.city && s.city.toLowerCase().includes(q)) ||
+          (s.course && s.course.toLowerCase().includes(q)) ||
+          (s.batch && s.batch.toLowerCase().includes(q))
+        );
+      }
+      return list;
+    }
+
+    function getFilteredExamsForScope() {
+      const isMgr = currentUser && (currentUser.role === 'manager' || (currentUser.permissions && currentUser.permissions.can_edit));
+      const search = (document.getElementById(isMgr ? 'mExamSearchInput' : 'sExamSearchInput')?.value || '').toLowerCase().trim();
+      let list = examStudentsList || [];
+      if (currentExamFilter !== 'all') list = list.filter(s => s.call_status === currentExamFilter);
+      if (search) {
+        list = list.filter(s =>
+          (s.student_name && s.student_name.toLowerCase().includes(search)) ||
+          (s.father_name && s.father_name.toLowerCase().includes(search)) ||
+          (s.phone && s.phone.includes(search)) ||
+          (s.course && s.course.toLowerCase().includes(search)) ||
+          (s.learner_code && s.learner_code.toLowerCase().includes(search))
+        );
+      }
+      return list;
+    }
+
+    function toggleBulkRow(scope, id, checked) {
+      const set = bulkSelectionSets[scope];
+      if (!set) return;
+      const numId = Number(id);
+      if (checked) set.add(numId);
+      else set.delete(numId);
+      refreshBulkBarUI(scope);
+    }
+
+    function toggleSelectAllPage(scope, checked) {
+      const set = bulkSelectionSets[scope];
+      if (!set) return;
+      const pageIds = getVisibleIdsForBulkScope(scope);
+      pageIds.forEach(id => {
+        if (checked) set.add(id);
+        else set.delete(id);
+      });
+      document.querySelectorAll(`.bulk-chk-${scope}`).forEach(cb => {
+        cb.checked = set.has(Number(cb.value));
+      });
+      refreshBulkBarUI(scope);
+    }
+
+    function selectAllFilteredLeads() {
+      const set = bulkSelectionSets.leads;
+      (managerLeads || []).forEach(l => set.add(Number(l.id)));
+      document.querySelectorAll('.bulk-chk-leads').forEach(cb => { cb.checked = true; });
+      refreshBulkBarUI('leads');
+    }
+
+    function clearBulkSelection(scope) {
+      const set = bulkSelectionSets[scope];
+      if (!set) return;
+      set.clear();
+      document.querySelectorAll(`.bulk-chk-${scope}`).forEach(cb => { cb.checked = false; });
+      refreshBulkBarUI(scope);
+    }
+
+    function refreshBulkBarUI(scope) {
+      const cfg = BULK_SCOPE_CONFIG[scope];
+      const set = bulkSelectionSets[scope];
+      if (!cfg || !set) return;
+
+      const bar = document.getElementById(cfg.barId);
+      const countEl = document.getElementById(cfg.countId);
+      const selectAllEl = document.getElementById(cfg.selectAllId);
+      const visibleIds = getVisibleIdsForBulkScope(scope);
+      const totalSelected = set.size;
+
+      if (countEl) countEl.innerText = `${totalSelected.toLocaleString()} selected`;
+      if (bar) {
+        if (totalSelected > 0) {
+          bar.classList.remove('hidden');
+          lucide.createIcons({ root: bar });
+        } else {
+          bar.classList.add('hidden');
+        }
+      }
+
+      if (selectAllEl) {
+        const selectedVisible = visibleIds.filter(id => set.has(id)).length;
+        selectAllEl.checked = visibleIds.length > 0 && selectedVisible === visibleIds.length;
+        selectAllEl.indeterminate = selectedVisible > 0 && selectedVisible < visibleIds.length;
+      }
+
+      if (scope === 'leads') {
+        const btnAll = document.getElementById('mLeadsSelectAllFilteredBtn');
+        if (btnAll) {
+          const filteredCount = (managerLeads || []).length;
+          if (totalSelected > 0 && filteredCount > visibleIds.length && totalSelected < filteredCount) {
+            btnAll.innerText = `Select all ${filteredCount.toLocaleString()} students`;
+            btnAll.classList.remove('hidden');
+          } else {
+            btnAll.classList.add('hidden');
+          }
+        }
+      }
+    }
+
+    function compressImageFileToDataUrl(file, maxSize = 360, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        if (!file || !file.type || !file.type.startsWith('image/')) {
+          reject(new Error('Please select a valid image file (JPG, PNG, or WebP).'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Failed to read image file.'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Invalid image file.'));
+          img.onload = () => {
+            let w = img.width || maxSize;
+            let h = img.height || maxSize;
+            if (w > maxSize || h > maxSize) {
+              if (w >= h) {
+                h = Math.round((h * maxSize) / w);
+                w = maxSize;
+              } else {
+                w = Math.round((w * maxSize) / h);
+                h = maxSize;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, w, h);
+            ctx.drawImage(img, 0, 0, w, h);
+            resolve(canvas.toDataURL('image/jpeg', quality));
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderStudentPhotoBox(containerId, photoUrl, displayName = '') {
+      const box = document.getElementById(containerId);
+      if (!box) return;
+      if (photoUrl) {
+        box.innerHTML = `<img src="${escapeHtml(photoUrl)}" alt="${escapeHtml(displayName || 'Student')}" class="w-full h-full object-cover" />`;
+      } else if (displayName) {
+        box.innerText = String(displayName).trim().charAt(0).toUpperCase() || 'S';
+      } else {
+        box.innerHTML = '<i data-lucide="user" class="w-6 h-6"></i>';
+        lucide.createIcons({ root: box });
+      }
+    }
+
+    async function onPhotoFileSelected(inputEl, prefix) {
+      const file = inputEl && inputEl.files && inputEl.files[0];
+      if (!file) return;
+      try {
+        const dataUrl = await compressImageFileToDataUrl(file);
+        const hiddenEl = document.getElementById(`${prefix}PhotoData`);
+        const clearBtn = document.getElementById(`${prefix}PhotoClearBtn`);
+        if (hiddenEl) hiddenEl.value = dataUrl;
+        if (clearBtn) clearBtn.classList.remove('hidden');
+        if (prefix === 'editStudent') editStudentPhotoChanged = true;
+        renderStudentPhotoBox(`${prefix}PhotoPreview`, dataUrl, '');
+        showToast('Photo ready to save!');
+      } catch (err) {
+        showToast(err.message || 'Could not process image', false);
+      } finally {
+        inputEl.value = '';
+      }
+    }
+
+    function clearStudentPhotoInput(prefix) {
+      const hiddenEl = document.getElementById(`${prefix}PhotoData`);
+      const fileEl = document.getElementById(`${prefix}PhotoFile`);
+      const clearBtn = document.getElementById(`${prefix}PhotoClearBtn`);
+      if (hiddenEl) hiddenEl.value = '';
+      if (fileEl) fileEl.value = '';
+      if (clearBtn) clearBtn.classList.add('hidden');
+      if (prefix === 'editStudent') editStudentPhotoChanged = true;
+      renderStudentPhotoBox(`${prefix}PhotoPreview`, '', '');
+    }
+
+    function renderStudentAvatarHtml(student, opts = {}) {
+      const size = opts.size || 'w-9 h-9';
+      const allowEdit = Boolean(opts.allowEdit && currentUser && currentUser.permissions && currentUser.permissions.can_edit && student.id);
+      const sName = student.name || student.student_name || 'Student';
+      const sFather = student.father_name ? `Father: ${student.father_name}` : (student.course || '');
+      const initials = (String(sName).trim().charAt(0) || 'S').toUpperCase();
+
+      if (student.has_photo && student.photo_url) {
+        const clickHandler = `openStudentPhotoPreview(${student.id || 0}, '${escapeHtml(sName)}', '${escapeHtml(sFather)}', '${escapeHtml(student.photo_url)}', ${allowEdit ? 'true' : 'false'})`;
+        return `<button type="button" onclick="${clickHandler}" class="${size} rounded-full overflow-hidden border border-slate-200 shadow-xs shrink-0 hover:ring-2 hover:ring-indigo-400 transition bg-slate-100" title="View Student Photo">
+          <img src="${escapeHtml(student.photo_url)}" loading="lazy" alt="${escapeHtml(sName)}" class="w-full h-full object-cover" />
+        </button>`;
+      }
+
+      if (allowEdit && !opts.isExam) {
+        return `<button type="button" onclick="openEditStudentModal(${student.id})" class="${size} rounded-full bg-indigo-50 text-indigo-700 font-black text-xs flex items-center justify-center border border-indigo-200/80 shrink-0 hover:bg-indigo-100 transition" title="Click to add student photo">${escapeHtml(initials)}</button>`;
+      }
+      return `<div class="${size} rounded-full bg-slate-100 text-slate-700 font-black text-xs flex items-center justify-center border border-slate-200 shrink-0">${escapeHtml(initials)}</div>`;
+    }
+
+    function openStudentPhotoPreview(leadId, name, subText, photoUrl, allowEdit = false) {
+      photoPreviewEditLeadId = allowEdit && leadId ? Number(leadId) : null;
+      document.getElementById('photoPreviewName').innerText = name || 'Student Photo';
+      document.getElementById('photoPreviewSub').innerText = subText || '';
+      document.getElementById('photoPreviewImg').src = photoUrl || '';
+      const editBtn = document.getElementById('photoPreviewEditBtn');
+      if (editBtn) {
+        if (photoPreviewEditLeadId) editBtn.classList.remove('hidden');
+        else editBtn.classList.add('hidden');
+      }
+      openModal('photoPreviewModal');
+    }
+
+    function editFromPhotoPreview() {
+      const targetId = photoPreviewEditLeadId;
+      closeModal('photoPreviewModal');
+      if (targetId) openEditStudentModal(targetId);
     }
 
     async function handleLogin(e) {
@@ -3107,13 +3507,14 @@
         const enqAssignGroup = document.getElementById('enqAssignGroup');
         if (enqAssignGroup) enqAssignGroup.classList.add('hidden');
 
-        // All active calling staff (except Savita Owner preview) can add their own enquiries
+        // Hide "+ Add Enquiry" for view-only staff
+        const p = currentUser.permissions || {};
         const sAddEnq = document.getElementById('sBtnAddEnquiry');
         if (sAddEnq) {
-          if (currentUser && currentUser.username !== 'savita') {
-            sAddEnq.classList.remove('hidden');
-          } else {
+          if (p.can_edit === 0 || p.can_edit === false) {
             sAddEnq.classList.add('hidden');
+          } else {
+            sAddEnq.classList.remove('hidden');
           }
         }
 
@@ -3444,6 +3845,7 @@
 
       if (managerEnquiries.length === 0) {
         empty.classList.remove('hidden');
+        refreshBulkBarUI('enquiries');
         return;
       }
       empty.classList.add('hidden');
@@ -3458,33 +3860,42 @@
           staffOptions += `<option value="${s.id}" ${eq.assigned_to === s.id ? 'selected' : ''}>${s.name}</option>`;
         });
 
+        const isChecked = bulkSelectionSets.enquiries.has(Number(eq.id)) ? 'checked' : '';
         const isAdmDone = eq.status === 'ADMISSION_DONE';
         const nameDisplay = isAdmDone
           ? `
             <div class="flex items-center gap-1.5">
-              <span class="font-bold text-slate-900">${eq.name}</span>
+              <span class="font-bold text-slate-900">${escapeHtml(eq.name)}</span>
               <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600 fill-emerald-100 shrink-0" title="Admission Done"></i>
             </div>
           `
-          : `<span class="font-bold text-rose-600">${eq.name}</span>`;
+          : `<span class="font-bold text-rose-600">${escapeHtml(eq.name)}</span>`;
 
         tr.innerHTML = `
+          <td class="py-3 pl-4 pr-2 w-10">
+            <input type="checkbox" value="${eq.id}" ${isChecked} onchange="toggleBulkRow('enquiries', ${eq.id}, this.checked)" class="bulk-chk-enquiries w-4 h-4 rounded accent-rose-600 cursor-pointer" />
+          </td>
           <td class="py-3 px-4">
-            ${nameDisplay}
-            ${eq.father_name ? `<div class="text-[11px] text-slate-500">${eq.father_name}</div>` : ''}
-            ${eq.city ? `<div class="text-[10px] text-slate-400">${eq.city}</div>` : ''}
+            <div class="flex items-center gap-2.5">
+              ${renderStudentAvatarHtml(eq, { size: 'w-9 h-9', allowEdit: false })}
+              <div class="min-w-0">
+                ${nameDisplay}
+                ${eq.father_name ? `<div class="text-[11px] text-slate-500">${escapeHtml(eq.father_name)}</div>` : ''}
+                ${eq.city ? `<div class="text-[10px] text-slate-400">${escapeHtml(eq.city)}</div>` : ''}
+              </div>
+            </div>
           </td>
           <td class="py-3 px-4">
             <div class="flex flex-col gap-0.5">
               <a href="tel:${eq.phone}" class="font-mono text-indigo-600 font-semibold hover:underline flex items-center gap-1">
-                <i data-lucide="phone" class="w-3 h-3 text-indigo-500"></i> ${eq.phone}
+                <i data-lucide="phone" class="w-3 h-3 text-indigo-500"></i> ${escapeHtml(eq.phone)}
               </a>
-              ${eq.alt_phone ? `<div class="font-mono text-slate-500 text-xs flex items-center gap-1"><i data-lucide="phone" class="w-3 h-3 text-slate-400"></i> ${eq.alt_phone}</div>` : ''}
+              ${eq.alt_phone ? `<div class="font-mono text-slate-500 text-xs flex items-center gap-1"><i data-lucide="phone" class="w-3 h-3 text-slate-400"></i> ${escapeHtml(eq.alt_phone)}</div>` : ''}
             </div>
           </td>
           <td class="py-3 px-4">
-            <div class="font-bold text-slate-800">${eq.course || 'Any Course'}</div>
-            <span class="inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600 font-medium">${eq.source || 'Walk-in'}</span>
+            <div class="font-bold text-slate-800">${escapeHtml(eq.course || 'Any Course')}</div>
+            <span class="inline-block mt-0.5 px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-600 font-medium">${escapeHtml(eq.source || 'Walk-in')}</span>
           </td>
           <td class="py-3 px-4">
             ${(currentUser && currentUser.permissions && currentUser.permissions.can_edit)
@@ -3492,17 +3903,17 @@
                   ${staffOptions}
                 </select>`
               : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700">
-                  ${eq.assigned_to_name || 'Unassigned'}
+                  ${escapeHtml(eq.assigned_to_name || 'Unassigned')}
                 </span>`
             }
           </td>
           <td class="py-3 px-4">
             ${getEnquiryBadge(eq.status)}
-            ${eq.status === 'CANCELLED' && eq.cancellation_reason ? `<div class="text-[10px] text-rose-600 font-medium mt-0.5">Reason: ${eq.cancellation_reason}</div>` : ''}
+            ${eq.status === 'CANCELLED' && eq.cancellation_reason ? `<div class="text-[10px] text-rose-600 font-medium mt-0.5">Reason: ${escapeHtml(eq.cancellation_reason)}</div>` : ''}
           </td>
           <td class="py-3 px-4 max-w-xs">
-            ${eq.notes ? `<div class="text-[11px] text-slate-700 bg-amber-50/70 p-1.5 rounded-lg border border-amber-100 mb-1">${eq.notes}</div>` : ''}
-            ${eq.last_remarks ? `<div class="text-[11px] text-slate-600"><b>${eq.last_caller_name || 'Staff'}:</b> "${eq.last_remarks}"</div>` : '<span class="text-slate-400 italic text-[11px]">No call remarks yet</span>'}
+            ${eq.notes ? `<div class="text-[11px] text-slate-700 bg-amber-50/70 p-1.5 rounded-lg border border-amber-100 mb-1">${escapeHtml(eq.notes)}</div>` : ''}
+            ${eq.last_remarks ? `<div class="text-[11px] text-slate-600"><b>${escapeHtml(eq.last_caller_name || 'Staff')}:</b> "${escapeHtml(eq.last_remarks)}"</div>` : '<span class="text-slate-400 italic text-[11px]">No call remarks yet</span>'}
           </td>
           <td class="py-3 px-4 text-right">
             <div class="flex items-center justify-end gap-1.5">
@@ -3510,7 +3921,7 @@
                 Call
               </button>
               ${(currentUser && currentUser.permissions && currentUser.permissions.can_delete)
-                ? `<button onclick="deleteEnquiry(${eq.id}, '${eq.name.replace(/'/g, "\\'")}')" class="p-1 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition" title="Delete Inquiry">
+                ? `<button onclick="deleteEnquiry(${eq.id}, '${escapeHtml(eq.name)}')" class="p-1 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition" title="Delete Inquiry Permanently">
                     <i data-lucide="trash-2" class="w-4 h-4"></i>
                   </button>`
                 : ''
@@ -3520,6 +3931,7 @@
         `;
         tbody.appendChild(tr);
       });
+      refreshBulkBarUI('enquiries');
       lucide.createIcons({ root: tbody });
     }
 
@@ -3548,7 +3960,7 @@
     }
 
     async function deleteEnquiry(id, name) {
-      if (!confirm(`Move "${name}" to Recycle Bin?`)) return;
+      if (!confirm(`Delete "${name}" permanently?\nOnce deleted, this record will NOT come back.`)) return;
 
       // 1. INSTANT OPTIMISTIC UI REMOVAL (0ms perceived lag):
       const row = document.getElementById(`mEnqRow-${id}`);
@@ -3567,19 +3979,20 @@
       if (rawManagerEnquiries) {
         rawManagerEnquiries = rawManagerEnquiries.filter(e => e.id !== id);
       }
+      bulkSelectionSets.enquiries.delete(Number(id));
 
       updateEnquiryCountsLocally(-1);
-      updateTrashCountLocally(+1);
-      showToast(`Inquiry for "${name}" moved to Recycle Bin!`, true);
+      refreshBulkBarUI('enquiries');
+      showToast(`Inquiry for "${name}" permanently deleted.`, true);
 
       if (managerEnquiries.length === 0) {
         const empty = document.getElementById('mEnquiriesEmpty');
         if (empty) empty.classList.remove('hidden');
       }
 
-      // 2. Background async API call
+      // 2. Background async API call (permanent = 1)
       try {
-        const res = await fetch(`/api/manager/enquiries/${id}`, { method: 'DELETE' });
+        const res = await fetch(`/api/manager/enquiries/${id}?permanent=1`, { method: 'DELETE' });
         const data = await res.json();
         if (!res.ok) {
           if (removedEnq) {
@@ -3588,7 +4001,6 @@
           }
           renderManagerEnquiries();
           updateEnquiryCountsLocally(+1);
-          updateTrashCountLocally(-1);
           showToast(data.error || 'Failed to delete inquiry', false);
         }
       } catch (err) {
@@ -3598,8 +4010,35 @@
         }
         renderManagerEnquiries();
         updateEnquiryCountsLocally(+1);
-        updateTrashCountLocally(-1);
         showToast('Network error while deleting inquiry', false);
+      }
+    }
+
+    async function bulkDeleteEnquiries(permanent = true) {
+      const ids = Array.from(bulkSelectionSets.enquiries);
+      if (ids.length === 0) return;
+      const msg = permanent
+        ? `Permanently delete ${ids.length} selected inquiry record(s)?\nThey will NEVER come back (even on Excel/CSV imports).`
+        : `Move ${ids.length} selected inquiry record(s) to Recycle Bin?`;
+      if (!confirm(msg)) return;
+
+      try {
+        const res = await fetch('/api/manager/enquiries/bulk-delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids, permanent })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          clearBulkSelection('enquiries');
+          showToast(data.message || `${ids.length} inquiries deleted.`);
+          await loadManagerEnquiries(true);
+          loadManagerStats();
+        } else {
+          showToast(data.error || 'Bulk delete failed', false);
+        }
+      } catch (err) {
+        showToast('Network error during bulk delete', false);
       }
     }
 
@@ -3612,13 +4051,15 @@
         _loadingManagerLeads = true;
         const tbody = document.getElementById('mLeadsTableBody');
         if (tbody && rawManagerLeads.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="7" class="text-center py-10 text-slate-400 font-semibold">Loading student records...</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="8" class="text-center py-10 text-slate-400 font-semibold">Loading student records...</td></tr>';
         }
         try {
           const res = await fetch('/api/manager/leads');
           if (!res.ok) return;
           const data = await res.json();
           rawManagerLeads = data.leads || [];
+          const validIds = new Set(rawManagerLeads.map(x => Number(x.id)));
+          Array.from(bulkSelectionSets.leads).forEach(id => { if (!validIds.has(id)) bulkSelectionSets.leads.delete(id); });
 
           const currentBatch = document.getElementById('mFilterBatch')?.value || '';
           const currentCourse = document.getElementById('mFilterCourse')?.value || '';
@@ -3739,12 +4180,13 @@
       if (managerLeads.length === 0) {
         tbody.innerHTML = `
           <tr>
-            <td colspan="7" class="text-center py-8 text-slate-400">
+            <td colspan="8" class="text-center py-8 text-slate-400">
               No students match your filter criteria.
             </td>
           </tr>
         `;
         if (pagContainer) pagContainer.innerHTML = '';
+        refreshBulkBarUI('leads');
         return;
       }
 
@@ -3762,35 +4204,43 @@
         tr.className = 'hover:bg-slate-50 transition';
 
         const statusBadge = getStatusBadge(l.status);
-        const lastCaller = l.last_caller_name ? `<span class="font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-lg">${l.last_caller_name}</span>` : '<span class="text-slate-400 italic">Not called</span>';
-
+        const lastCaller = l.last_caller_name ? `<span class="font-semibold text-slate-700 bg-slate-100 px-2 py-0.5 rounded-lg">${escapeHtml(l.last_caller_name)}</span>` : '<span class="text-slate-400 italic">Not called</span>';
+        const isChecked = bulkSelectionSets.leads.has(Number(l.id)) ? 'checked' : '';
         const escapedStudentName = (l.name || '').replace(/'/g, "\\'");
 
         tr.innerHTML = `
+          <td class="py-3 pl-4 pr-2 w-10">
+            <input type="checkbox" value="${l.id}" ${isChecked} onchange="toggleBulkRow('leads', ${l.id}, this.checked)" class="bulk-chk-leads w-4 h-4 rounded accent-rose-600 cursor-pointer" />
+          </td>
           <td class="py-3 px-4">
-            <div class="flex items-center gap-1.5">
-              <span class="font-bold text-slate-900">${l.name}</span>
-              <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600 fill-emerald-100 shrink-0" title="Admission Done"></i>
+            <div class="flex items-center gap-2.5">
+              ${renderStudentAvatarHtml(l, { size: 'w-9 h-9', allowEdit: true })}
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-slate-900">${escapeHtml(l.name)}</span>
+                  <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600 fill-emerald-100 shrink-0" title="Admission Done"></i>
+                </div>
+                ${l.father_name ? `<div class="text-[11px] text-slate-500">${escapeHtml(l.father_name)}</div>` : ''}
+              </div>
             </div>
-            ${l.father_name ? `<div class="text-[11px] text-slate-500">${l.father_name}</div>` : ''}
           </td>
           <td class="py-3 px-4">
             <div class="flex flex-col gap-0.5">
               <a href="tel:${l.phone}" class="font-mono text-indigo-600 font-semibold hover:underline">
-                ${l.phone}
+                ${escapeHtml(l.phone)}
               </a>
               ${l.alt_phone ? `
                 <div class="font-mono text-slate-400 text-xs">
-                  ${l.alt_phone}
+                  ${escapeHtml(l.alt_phone)}
                 </div>
               ` : ''}
             </div>
           </td>
           <td class="py-3 px-4">
-            <div class="font-bold text-slate-800">${l.course || '-'}</div>
-            ${l.batch ? `<div class="text-[11px] text-amber-700 font-medium">${l.batch}</div>` : ''}
+            <div class="font-bold text-slate-800">${escapeHtml(l.course || '-')}</div>
+            ${l.batch ? `<div class="text-[11px] text-amber-700 font-medium">${escapeHtml(l.batch)}</div>` : ''}
           </td>
-          <td class="py-3 px-4 text-slate-600">${l.city || '-'}</td>
+          <td class="py-3 px-4 text-slate-600">${escapeHtml(l.city || '-')}</td>
           <td class="py-3 px-4">${statusBadge}</td>
           <td class="py-3 px-4">${lastCaller}</td>
           <td class="py-3 px-4 text-right">
@@ -3799,19 +4249,19 @@
                 Call
               </button>
               ${(currentUser && currentUser.permissions && currentUser.permissions.can_edit)
-                ? `<button onclick="openMarkFeePendingModal(${l.id}, '${escapedStudentName}', '${l.phone}')" class="p-1.5 bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-700 rounded-lg transition" title="Mark Fee Pending">
+                ? `<button onclick="openMarkFeePendingModal(${l.id}, '${escapedStudentName}', '${escapeHtml(l.phone)}')" class="p-1.5 bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-700 rounded-lg transition" title="Mark Fee Pending">
                     <i data-lucide="wallet" class="w-3.5 h-3.5"></i>
                   </button>
                   <button onclick="quickAddLeadToExam(${l.id}, '${escapedStudentName}')" class="p-1.5 bg-indigo-50 hover:bg-indigo-600 hover:text-white text-indigo-700 rounded-lg transition" title="Add to Exam Calling List">
                     <i data-lucide="award" class="w-3.5 h-3.5"></i>
                   </button>
-                  <button onclick="openEditStudentModal(${l.id})" class="p-1.5 bg-slate-50 hover:bg-slate-500 hover:text-white text-slate-700 rounded-lg transition" title="Edit Student">
+                  <button onclick="openEditStudentModal(${l.id})" class="p-1.5 bg-slate-50 hover:bg-slate-500 hover:text-white text-slate-700 rounded-lg transition" title="Edit Student & Photo">
                     <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                   </button>`
                 : ''
               }
               ${(currentUser && currentUser.permissions && currentUser.permissions.can_delete)
-                ? `<button onclick="deleteStudent(${l.id}, '${escapedStudentName}')" class="p-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 rounded-lg transition" title="Delete Student">
+                ? `<button onclick="deleteStudent(${l.id}, '${escapedStudentName}')" class="p-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 rounded-lg transition" title="Delete Student Permanently">
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
                   </button>`
                 : ''
@@ -3837,6 +4287,7 @@
         `;
       }
 
+      refreshBulkBarUI('leads');
       lucide.createIcons({ root: tbody });
     }
 
@@ -3849,18 +4300,20 @@
       const course = document.getElementById('addLeadCourse').value;
       const batch = document.getElementById('addLeadBatch').value;
       const city = document.getElementById('addLeadCity').value;
+      const photo = document.getElementById('addLeadPhotoData')?.value || '';
 
       try {
         const res = await fetch('/api/manager/leads/create', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, father_name, phone, alt_phone, course, batch, city })
+          body: JSON.stringify({ name, father_name, phone, alt_phone, course, batch, city, photo })
         });
         const data = await res.json();
         if (res.ok) {
           showToast('Student added successfully!');
           closeModal('addLeadModal');
           e.target.reset();
+          clearStudentPhotoInput('addLead');
           loadManagerData();
         } else {
           showToast(data.error || 'Failed to add student', false);
@@ -4208,6 +4661,18 @@
         document.getElementById('editStudentCourse').value = l.course || '';
         document.getElementById('editStudentBatch').value = l.batch || '';
         document.getElementById('editStudentCity').value = l.city || '';
+
+        editStudentPhotoChanged = false;
+        const hiddenPhoto = document.getElementById('editStudentPhotoData');
+        const clearBtn = document.getElementById('editStudentPhotoClearBtn');
+        if (hiddenPhoto) hiddenPhoto.value = '';
+        if (l.has_photo && l.photo_url) {
+          renderStudentPhotoBox('editStudentPhotoPreview', l.photo_url, l.name);
+          if (clearBtn) clearBtn.classList.remove('hidden');
+        } else {
+          renderStudentPhotoBox('editStudentPhotoPreview', '', l.name);
+          if (clearBtn) clearBtn.classList.add('hidden');
+        }
         openModal('editStudentModal');
       } catch (err) {
         showToast('Network error while loading student details', false);
@@ -4225,17 +4690,23 @@
       const batch = document.getElementById('editStudentBatch').value.trim();
       const city = document.getElementById('editStudentCity').value.trim();
 
+      const payload = { name, father_name, phone, alt_phone, course, batch, city };
+      if (editStudentPhotoChanged) {
+        payload.photo = document.getElementById('editStudentPhotoData')?.value || '';
+      }
+
       try {
         const res = await fetch(`/api/manager/leads/${leadId}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, father_name, phone, alt_phone, course, batch, city })
+          body: JSON.stringify(payload)
         });
         const data = await res.json();
         if (res.ok) {
           showToast(data.message || 'Student updated successfully!', true);
           closeModal('editStudentModal');
-          loadManagerLeads();
+          await loadManagerLeads(true);
+          loadManagerStats();
         } else {
           showToast(data.error || 'Failed to update student', false);
         }
@@ -4283,7 +4754,7 @@
     }
 
     async function deleteStudent(leadId, name) {
-      if (!confirm(`Move "${name}" to Recycle Bin?`)) {
+      if (!confirm(`Delete "${name}" permanently?\nOnce deleted by Admin, this student will NOT come back (even on future Excel imports).`)) {
         return;
       }
 
@@ -4304,10 +4775,11 @@
       if (rawManagerLeads) {
         rawManagerLeads = rawManagerLeads.filter(l => l.id !== leadId);
       }
+      bulkSelectionSets.leads.delete(Number(leadId));
 
       updateStudentCountsLocally(-1);
-      updateTrashCountLocally(+1);
-      showToast(`Student "${name}" moved to Recycle Bin!`, true);
+      refreshBulkBarUI('leads');
+      showToast(`Student "${name}" permanently deleted and blocked from returning.`, true);
 
       setTimeout(() => {
         const totalPages = Math.ceil(managerLeads.length / mPageSize) || 1;
@@ -4315,9 +4787,9 @@
         renderManagerLeads();
       }, 220);
 
-      // 2. Background async API call
+      // 2. Background async API call (permanent = 1)
       try {
-        const res = await fetch(`/api/manager/leads/${leadId}`, { method: 'DELETE' });
+        const res = await fetch(`/api/manager/leads/${leadId}?permanent=1`, { method: 'DELETE' });
         const data = await res.json();
         if (!res.ok) {
           if (removedLead) {
@@ -4326,7 +4798,6 @@
           }
           renderManagerLeads();
           updateStudentCountsLocally(+1);
-          updateTrashCountLocally(-1);
           showToast(data.error || 'Failed to delete student', false);
         }
       } catch (err) {
@@ -4336,14 +4807,43 @@
         }
         renderManagerLeads();
         updateStudentCountsLocally(+1);
-        updateTrashCountLocally(-1);
         showToast('Network error while deleting student', false);
+      }
+    }
+
+    async function bulkDeleteLeads(permanent = true) {
+      const ids = Array.from(bulkSelectionSets.leads);
+      if (ids.length === 0) return;
+      const msg = permanent
+        ? `Permanently delete ${ids.length.toLocaleString()} selected student(s)?\nThey will NEVER come back (even if uploaded again via Excel/CSV).`
+        : `Move ${ids.length.toLocaleString()} selected student(s) to Recycle Bin?`;
+      if (!confirm(msg)) return;
+
+      try {
+        const res = await fetch('/api/manager/leads/bulk-delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids, permanent })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          clearBulkSelection('leads');
+          showToast(data.message || `${ids.length} students deleted.`);
+          await loadManagerLeads(true);
+          loadManagerStats();
+        } else {
+          showToast(data.error || 'Bulk delete failed', false);
+        }
+      } catch (err) {
+        showToast('Network error during bulk delete', false);
       }
     }
 
     // ----------------------------------------------------------------
     // RECYCLE BIN / TRASH / RESTORE LOGIC
     // ----------------------------------------------------------------
+    let cachedTrashItems = [];
+
     async function openTrashModal() {
       await loadTrashData();
       openModal('trashModal');
@@ -4355,21 +4855,26 @@
         if (!res.ok) return;
         const data = await res.json();
         const trash = data.trash || [];
+        cachedTrashItems = trash;
 
         const countBadges = [document.getElementById('trashCountBadge'), document.getElementById('trashModalBadge'), document.getElementById('madamTrashCount')];
         countBadges.forEach(b => { if (b) b.innerText = `${trash.length}`; });
 
         const restoreAllBtn = document.getElementById('restoreAllBtn');
-        if (restoreAllBtn) {
-          if (trash.length > 0) restoreAllBtn.classList.remove('hidden');
-          else restoreAllBtn.classList.add('hidden');
-        }
+        const emptyBtn = document.getElementById('trashEmptyBtn');
+        [restoreAllBtn, emptyBtn].forEach(btn => {
+          if (!btn) return;
+          if (trash.length > 0) btn.classList.remove('hidden');
+          else btn.classList.add('hidden');
+        });
 
         const tbody = document.getElementById('trashTableBody');
         const emptyState = document.getElementById('trashEmptyState');
         const tableContainer = document.getElementById('trashTableContainer');
 
         if (trash.length === 0) {
+          bulkSelectionSets.trash.clear();
+          refreshBulkBarUI('trash');
           emptyState.classList.remove('hidden');
           tableContainer.classList.add('hidden');
           return;
@@ -4389,20 +4894,24 @@
             : `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-bold border border-rose-300">Enquiry</span>`;
 
           const escapedName = (item.name || '').replace(/'/g, "\\'");
+          const isChecked = bulkSelectionSets.trash.has(Number(item.id)) ? 'checked' : '';
 
           tr.innerHTML = `
+            <td class="py-3 pl-4 pr-2 w-10">
+              <input type="checkbox" value="${item.id}" ${isChecked} onchange="toggleBulkRow('trash', ${item.id}, this.checked)" class="bulk-chk-trash w-4 h-4 rounded accent-rose-600 cursor-pointer" />
+            </td>
             <td class="py-3 px-4">${typeBadge}</td>
             <td class="py-3 px-4">
-              <div class="font-extrabold text-slate-900">${item.name}</div>
-              ${item.father_name ? `<div class="text-[11px] text-slate-500">Father: ${item.father_name}</div>` : ''}
+              <div class="font-extrabold text-slate-900">${escapeHtml(item.name)}</div>
+              ${item.father_name ? `<div class="text-[11px] text-slate-500">Father: ${escapeHtml(item.father_name)}</div>` : ''}
             </td>
             <td class="py-3 px-4">
-              <div class="font-mono text-slate-800 font-semibold">${item.phone || '-'}</div>
-              ${item.alt_phone ? `<div class="font-mono text-slate-500 text-[11px]">2nd: ${item.alt_phone}</div>` : ''}
+              <div class="font-mono text-slate-800 font-semibold">${escapeHtml(item.phone || '-')}</div>
+              ${item.alt_phone ? `<div class="font-mono text-slate-500 text-[11px]">2nd: ${escapeHtml(item.alt_phone)}</div>` : ''}
             </td>
             <td class="py-3 px-4">
-              <div class="font-bold text-slate-800">${item.course || '-'}</div>
-              <div class="text-[11px] text-slate-500">${item.batch ? `Batch: ${item.batch} • ` : ''}${item.city || ''}</div>
+              <div class="font-bold text-slate-800">${escapeHtml(item.course || '-')}</div>
+              <div class="text-[11px] text-slate-500">${item.batch ? `Batch: ${escapeHtml(item.batch)} • ` : ''}${escapeHtml(item.city || '')}</div>
             </td>
             <td class="py-3 px-4 text-slate-500 text-[11px]">
               ${item.deleted_at ? formatDateTime(item.deleted_at) : 'Recently'}
@@ -4422,9 +4931,52 @@
           tbody.appendChild(tr);
         });
 
+        refreshBulkBarUI('trash');
         lucide.createIcons({ root: tbody });
       } catch (err) {
         showToast('Network error while loading recycle bin', false);
+      }
+    }
+
+    async function bulkPermanentDeleteTrash() {
+      const ids = Array.from(bulkSelectionSets.trash);
+      if (ids.length === 0) return;
+      if (!confirm(`Permanently delete ${ids.length} selected record(s) from Recycle Bin? They will NEVER come back.`)) return;
+      try {
+        const res = await fetch('/api/manager/trash/bulk-permanent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          clearBulkSelection('trash');
+          showToast(data.message || 'Deleted permanently!', true);
+          await loadTrashData();
+          loadManagerData();
+        } else {
+          showToast(data.error || 'Failed to delete', false);
+        }
+      } catch (err) {
+        showToast('Network error', false);
+      }
+    }
+
+    async function emptyTrashPermanently() {
+      if (!confirm('Permanently delete ALL records in Recycle Bin? They will NEVER come back.')) return;
+      try {
+        const res = await fetch('/api/manager/trash/empty', { method: 'POST' });
+        const data = await res.json();
+        if (res.ok) {
+          clearBulkSelection('trash');
+          showToast(data.message || 'Recycle Bin emptied permanently!', true);
+          await loadTrashData();
+          loadManagerData();
+        } else {
+          showToast(data.error || 'Failed to empty Recycle Bin', false);
+        }
+      } catch (err) {
+        showToast('Network error', false);
       }
     }
 
@@ -4713,11 +5265,16 @@
         tr.innerHTML = `
           <td class="py-3 px-4 text-slate-400 font-semibold">${start + idx + 1}</td>
           <td class="py-3 px-4">
-            <div class="font-black text-slate-900 flex items-center gap-1.5">
-              <span>${escapeHtml(l.name)}</span>
-              <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600 shrink-0" title="Admitted"></i>
+            <div class="flex items-center gap-2.5">
+              ${renderStudentAvatarHtml(l, { size: 'w-9 h-9', allowEdit: false })}
+              <div class="min-w-0">
+                <div class="font-black text-slate-900 flex items-center gap-1.5">
+                  <span>${escapeHtml(l.name)}</span>
+                  <i data-lucide="check-circle-2" class="w-3.5 h-3.5 text-emerald-600 shrink-0" title="Admitted"></i>
+                </div>
+                <div class="text-[11px] text-slate-400">${l.father_name ? 'Father: ' + escapeHtml(l.father_name) : 'Father: --'}</div>
+              </div>
             </div>
-            <div class="text-[11px] text-slate-400">${l.father_name ? 'Father: ' + escapeHtml(l.father_name) : 'Father: --'}</div>
           </td>
           <td class="py-3 px-3">
             <div class="flex items-center gap-1.5">
@@ -4842,8 +5399,11 @@
 
       list.forEach(s => {
         const phoneClean = (s.phone || '').replace(/[^0-9]/g, '');
-        const altClean = (s.alt_phone || '').replace(/[^0-9]/g, '');
-        const statusBadge = getExamStatusBadge(s.call_status);
+        let statusBadge = '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">Not Called</span>';
+        if (s.call_status === 'CONFIRMED') statusBadge = '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black border border-emerald-200">Confirmed</span>';
+        else if (s.call_status === 'ABSENT') statusBadge = '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-black border border-rose-200">Absent</span>';
+        else if (s.call_status === 'CALL_BACK') statusBadge = '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black border border-amber-200">Call Back</span>';
+        else if (s.call_status === 'FEE_ISSUE') statusBadge = '<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-black border border-purple-200">Fee Issue</span>';
 
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50/80 transition';
@@ -4853,8 +5413,7 @@
             <div class="text-[11px] text-slate-400">Father: ${escapeHtml(s.father_name || '--')}</div>
           </td>
           <td class="py-3 px-3">
-            <a href="tel:${phoneClean}" class="font-mono font-bold text-slate-800 hover:text-indigo-600 block">${escapeHtml(s.phone)}</a>
-            ${s.alt_phone ? `<a href="tel:${altClean}" class="font-mono text-[11px] text-slate-500 hover:text-indigo-600 block">Alt: ${escapeHtml(s.alt_phone)}</a>` : ''}
+            <a href="tel:${phoneClean}" class="font-mono font-bold text-slate-800 hover:text-indigo-600">${escapeHtml(s.phone)}</a>
           </td>
           <td class="py-3 px-3">
             <div class="font-bold text-slate-700">${escapeHtml(s.course || '--')}</div>
@@ -4870,25 +5429,9 @@
     // ----------------------------------------------------------------
     // STAFF ENQUIRIES (INDIVIDUAL QUEUE: EACH STAFF SEES OWN INQUIRIES)
     // ----------------------------------------------------------------
-    let currentStaffEnqScope = 'all';
-
-    function setStaffEnquiryScope(scope) {
-      currentStaffEnqScope = scope === 'my' ? 'my' : 'all';
-      ['all', 'my'].forEach(sc => {
-        const b = document.getElementById(`sEnqScopeBtn-${sc}`);
-        if (!b) return;
-        if (sc === currentStaffEnqScope) {
-          b.className = 'px-2.5 py-1 rounded-lg font-bold bg-white text-slate-900 shadow-xs transition';
-        } else {
-          b.className = 'px-2.5 py-1 rounded-lg font-semibold text-slate-600 hover:text-slate-900 transition';
-        }
-      });
-      loadStaffEnquiries();
-    }
-
     async function loadStaffEnquiries() {
       const search = document.getElementById('sEnqSearchInput')?.value || '';
-      const url = `/api/staff/enquiries?tab=${currentStaffEnqTab}&scope=${currentStaffEnqScope}&search=${encodeURIComponent(search)}`;
+      const url = `/api/staff/enquiries?tab=${currentStaffEnqTab}&search=${encodeURIComponent(search)}`;
       const res = await fetch(url);
       if (!res.ok) return;
       const data = await res.json();
@@ -4992,7 +5535,7 @@
               <a href="https://wa.me/91${eq.phone}?text=${waText}" target="_blank" class="p-2 bg-green-500 hover:bg-green-600 text-white font-bold rounded-xl text-xs flex items-center justify-center shadow-sm transition" title="WhatsApp Message">
                 <i data-lucide="message-square" class="w-4 h-4"></i>
               </a>
-              ${(currentUser && currentUser.username !== 'savita' && (currentUser.role === 'manager' || !eq.assigned_to || eq.assigned_to === currentUser.id || (currentUser.permissions && currentUser.permissions.can_edit !== 0)))
+              ${(currentUser && currentUser.username !== 'savita' && (!currentUser.permissions || currentUser.permissions.can_edit !== 0))
                 ? `
                   <button onclick="openEnquiryCallModalFromObj(${JSON.stringify(eq).replace(/"/g, '&quot;')})" class="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold rounded-xl text-xs flex items-center gap-1 shadow-sm transition">
                     <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
@@ -5142,25 +5685,22 @@
       const source = document.getElementById('enqSource').value;
       const notes = document.getElementById('enqNotes').value.trim();
       const assigned_to = document.getElementById('enqAssignedTo')?.value || null;
+      const photo = document.getElementById('enqPhotoData')?.value || '';
 
       const url = currentUser.role === 'manager' ? '/api/manager/enquiries' : '/api/staff/enquiries';
       try {
         const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, phone, alt_phone, father_name, city, course, source, notes, assigned_to })
+          body: JSON.stringify({ name, phone, alt_phone, father_name, city, course, source, notes, assigned_to, photo })
         });
         const data = await res.json();
         if (res.ok) {
           showToast('Admission inquiry added successfully!');
           closeModal('addEnquiryModal');
           e.target.reset();
-          if (currentUser.role === 'manager') {
-            loadManagerData();
-          } else {
-            await loadStaffData();
-            setStaffMode('enquiries');
-          }
+          clearStudentPhotoInput('enq');
+          if (currentUser.role === 'manager') loadManagerData(); else loadStaffData();
         } else {
           showToast(data.error || 'Failed to add inquiry', false);
         }
@@ -5176,8 +5716,7 @@
         'VISIT_SCHEDULED': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-indigo-100 text-indigo-800">DEMO / VISIT</span>',
         'ADMISSION_DONE': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-emerald-100 text-emerald-800">ADMITTED</span>',
         'CANCELLED': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-rose-100 text-rose-800">CANCELLED</span>',
-        'RINGING': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-slate-100 text-slate-700">RINGING</span>',
-        'OTHER': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-purple-100 text-purple-800">OTHER</span>'
+        'RINGING': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-slate-100 text-slate-700">RINGING</span>'
       };
       return map[status] || `<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-slate-100 text-slate-700">${status}</span>`;
     }
@@ -5319,41 +5858,44 @@
 
         card.innerHTML = `
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="space-y-1.5 flex-1">
-              <div class="flex flex-wrap items-center gap-2">
-                <h4 class="text-base font-bold text-slate-900 flex items-center gap-1.5">
-                  <span>${l.name}</span>
-                  <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600 fill-emerald-100 shrink-0" title="Admission Done"></i>
-                </h4>
-                ${l.father_name ? `<span class="text-xs text-slate-500">${l.father_name}</span>` : ''}
-                ${getStatusBadge(l.status)}
-                ${isFollowupDue ? '<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white font-bold text-[10px]">Follow-up Due</span>' : ''}
-              </div>
+            <div class="flex items-start gap-3 flex-1 min-w-0">
+              ${renderStudentAvatarHtml(l, { size: 'w-11 h-11', allowEdit: false })}
+              <div class="space-y-1.5 flex-1 min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h4 class="text-base font-bold text-slate-900 flex items-center gap-1.5">
+                    <span>${escapeHtml(l.name)}</span>
+                    <i data-lucide="check-circle" class="w-4 h-4 text-emerald-600 fill-emerald-100 shrink-0" title="Admission Done"></i>
+                  </h4>
+                  ${l.father_name ? `<span class="text-xs text-slate-500">${escapeHtml(l.father_name)}</span>` : ''}
+                  ${getStatusBadge(l.status)}
+                  ${isFollowupDue ? '<span class="px-2 py-0.5 rounded-full bg-rose-600 text-white font-bold text-[10px]">Follow-up Due</span>' : ''}
+                </div>
 
-              <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
-                <span class="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg">${l.course || 'Course'}</span>
-                ${l.batch ? `<span class="font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-lg">${l.batch}</span>` : ''}
-                <span class="text-slate-500">${l.city || 'Mandi Dabwali'}</span>
-              </div>
+                <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  <span class="font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-lg">${escapeHtml(l.course || 'Course')}</span>
+                  ${l.batch ? `<span class="font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-lg">${escapeHtml(l.batch)}</span>` : ''}
+                  <span class="text-slate-500">${escapeHtml(l.city || 'Mandi Dabwali')}</span>
+                </div>
 
-              <div class="flex flex-wrap items-center gap-3 pt-0.5">
-                <div class="flex items-center gap-2">
-                  <a href="tel:${l.phone}" class="font-mono text-sm text-indigo-700 font-bold hover:underline flex items-center gap-1 bg-indigo-50/80 px-2.5 py-0.5 rounded-lg border border-indigo-200">
-                    <i data-lucide="phone" class="w-3.5 h-3.5 text-indigo-600"></i>
-                    <span>${l.phone}</span>
-                  </a>
-                  ${l.alt_phone ? `
-                    <div class="font-mono text-xs text-slate-500 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200">
-                      <span>${l.alt_phone}</span>
+                <div class="flex flex-wrap items-center gap-3 pt-0.5">
+                  <div class="flex items-center gap-2">
+                    <a href="tel:${l.phone}" class="font-mono text-sm text-indigo-700 font-bold hover:underline flex items-center gap-1 bg-indigo-50/80 px-2.5 py-0.5 rounded-lg border border-indigo-200">
+                      <i data-lucide="phone" class="w-3.5 h-3.5 text-indigo-600"></i>
+                      <span>${escapeHtml(l.phone)}</span>
+                    </a>
+                    ${l.alt_phone ? `
+                      <div class="font-mono text-xs text-slate-500 flex items-center gap-1 bg-slate-100 px-2 py-0.5 rounded-lg border border-slate-200">
+                        <span>${escapeHtml(l.alt_phone)}</span>
+                      </div>
+                    ` : ''}
+                  </div>
+
+                  ${l.last_remarks ? `
+                    <div class="text-xs text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-lg border border-slate-200 flex items-center gap-1.5 flex-1">
+                      <span><b>${escapeHtml(l.last_caller_name || 'Staff')}:</b> "${escapeHtml(l.last_remarks)}"</span>
                     </div>
                   ` : ''}
                 </div>
-
-                ${l.last_remarks ? `
-                  <div class="text-xs text-slate-600 bg-slate-50 px-2.5 py-0.5 rounded-lg border border-slate-200 flex items-center gap-1.5 flex-1">
-                    <span><b>${l.last_caller_name || 'Staff'}:</b> "${l.last_remarks}"</span>
-                  </div>
-                ` : ''}
               </div>
             </div>
 
@@ -5365,10 +5907,10 @@
               <a href="https://wa.me/91${l.phone}?text=${waText}" target="_blank" class="p-2 bg-green-500 hover:bg-green-600 text-white font-bold rounded-xl text-xs flex items-center justify-center shadow-xs transition" title="WhatsApp">
                 <i data-lucide="message-circle" class="w-4 h-4"></i>
               </a>
-              ${(currentUser && currentUser.username !== 'savita')
+              ${(currentUser && currentUser.username !== 'savita' && (!currentUser.permissions || currentUser.permissions.can_edit !== 0))
                 ? `<button onclick="openCallModal(${l.id})" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition">
                     <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
-                    <span>Call Action</span>
+                    <span>Log Call</span>
                   </button>`
                 : ''
               }
@@ -5412,6 +5954,8 @@
         const lead = data.lead;
 
         document.getElementById('cModalLeadId').value = lead.id;
+        const photoWrap = document.getElementById('cModalStudentPhotoWrap');
+        if (photoWrap) photoWrap.innerHTML = renderStudentAvatarHtml(lead, { size: 'w-12 h-12', allowEdit: false });
         document.getElementById('cModalStudentName').innerText = lead.name;
         document.getElementById('cModalFatherName').innerText = lead.father_name ? `Father: ${lead.father_name}` : 'Father: Not specified';
         document.getElementById('cModalStudentPhone').innerText = `Mobile 1: +91 ${lead.phone}${lead.alt_phone ? ` • Mobile 2: +91 ${lead.alt_phone}` : ''}`;
@@ -5472,27 +6016,10 @@
     function toggleFollowupDate() {
       const selected = document.querySelector('input[name="callStatus"]:checked');
       const container = document.getElementById('followupDateContainer');
-      const otherHint = document.getElementById('otherOutcomeHint');
-      const remLabel = document.getElementById('cModalRemarksLabel');
-      const remInput = document.getElementById('cModalRemarks');
-
       if (selected && selected.value === 'FOLLOW_UP') {
         container.classList.remove('hidden');
       } else {
         container.classList.add('hidden');
-      }
-
-      if (selected && selected.value === 'OTHER') {
-        if (otherHint) otherHint.classList.remove('hidden');
-        if (remLabel) remLabel.innerText = 'Mention Other Discussion / Notes *';
-        if (remInput) {
-          remInput.placeholder = 'Write what else was discussed with the student / parent...';
-          setTimeout(() => remInput.focus(), 40);
-        }
-      } else {
-        if (otherHint) otherHint.classList.add('hidden');
-        if (remLabel) remLabel.innerText = 'Discussion Remarks / Notes *';
-        if (remInput) remInput.placeholder = 'Enter discussion summary (e.g. Informed regarding exam date, fee promised by Monday, or any other detail...)';
       }
     }
 
@@ -5549,8 +6076,7 @@
         'ADMISSION_DONE': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-emerald-100 text-emerald-800">ADMISSION DONE</span>',
         'RINGING': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-sky-100 text-sky-800">RINGING</span>',
         'SWITCHED_OFF': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-slate-200 text-slate-700">SWITCHED OFF</span>',
-        'NOT_INTERESTED': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-rose-100 text-rose-800">NOT REACHABLE</span>',
-        'OTHER': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-purple-100 text-purple-800">OTHER</span>'
+        'NOT_INTERESTED': '<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-rose-100 text-rose-800">NOT REACHABLE</span>'
       };
       return map[status] || `<span class="px-2 py-0.5 rounded-full font-bold text-[10px] bg-slate-100 text-slate-700">${status}</span>`;
     }
@@ -5707,6 +6233,7 @@
 
       if (filtered.length === 0) {
         if (emptyState) emptyState.classList.remove('hidden');
+        if (isManagerMode) refreshBulkBarUI('fees');
         return;
       }
       if (emptyState) emptyState.classList.add('hidden');
@@ -5720,10 +6247,19 @@
         const telLink = `tel:${phoneClean}`;
 
         if (isManagerMode) {
+          const isChecked = bulkSelectionSets.fees.has(Number(s.id)) ? 'checked' : '';
           tr.innerHTML = `
+            <td class="py-3 pl-4 pr-2 w-10">
+              <input type="checkbox" value="${s.id}" ${isChecked} onchange="toggleBulkRow('fees', ${s.id}, this.checked)" class="bulk-chk-fees w-4 h-4 rounded accent-rose-600 cursor-pointer" />
+            </td>
             <td class="py-3 px-4">
-              <div class="font-black text-slate-800 text-xs">${escapeHtml(s.name)}</div>
-              <div class="text-[11px] text-slate-400">Father: ${escapeHtml(s.father_name || '--')}</div>
+              <div class="flex items-center gap-2.5">
+                ${renderStudentAvatarHtml(s, { size: 'w-8 h-8', allowEdit: true })}
+                <div class="min-w-0">
+                  <div class="font-black text-slate-800 text-xs">${escapeHtml(s.name)}</div>
+                  <div class="text-[11px] text-slate-400">Father: ${escapeHtml(s.father_name || '--')}</div>
+                </div>
+              </div>
             </td>
             <td class="py-3 px-3">
               <div class="flex items-center gap-1.5">
@@ -5797,7 +6333,32 @@
         }
         tbody.appendChild(tr);
       });
+      if (isManagerMode) refreshBulkBarUI('fees');
       lucide.createIcons({ root: tbody });
+    }
+
+    async function bulkRemoveFees() {
+      const ids = Array.from(bulkSelectionSets.fees);
+      if (ids.length === 0) return;
+      if (!confirm(`Remove ${ids.length} selected student(s) from the Fees Pending list?`)) return;
+      try {
+        const res = await fetch('/api/fees/bulk-remove', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          clearBulkSelection('fees');
+          showToast(data.message || 'Removed from Fees Pending list!');
+          await loadFeesStudents();
+          loadManagerStats();
+        } else {
+          showToast(data.error || 'Failed to remove', false);
+        }
+      } catch (err) {
+        showToast('Network error', false);
+      }
     }
 
     let _editingFeeLeadId = null;
@@ -6336,28 +6897,6 @@
       }, 250);
     }
 
-    function getExamStatusBadge(callStatus) {
-      if (callStatus === 'CONFIRMED') {
-        return '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black border border-emerald-200 inline-flex items-center gap-1 w-fit"><i data-lucide="check" class="w-3 h-3"></i> Confirmed</span>';
-      }
-      if (callStatus === 'ABSENT') {
-        return '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-black border border-rose-200">Absent</span>';
-      }
-      if (callStatus === 'CALL_BACK') {
-        return '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black border border-amber-200">Call Back</span>';
-      }
-      if (callStatus === 'FEE_ISSUE') {
-        return '<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-black border border-purple-200">Fee Issue</span>';
-      }
-      if (callStatus === 'WRONG_NUMBER') {
-        return '<span class="px-2 py-0.5 rounded-full bg-slate-200 text-slate-800 text-[10px] font-black border border-slate-300">Switched Off / Wrong</span>';
-      }
-      if (callStatus === 'OTHER') {
-        return '<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-black border border-purple-200">Other</span>';
-      }
-      return '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">Not Called</span>';
-    }
-
     function renderExamStudents() {
       const isMgr = currentUser && (currentUser.role === 'manager' || (currentUser.permissions && currentUser.permissions.can_edit));
       const tbody = document.getElementById(isMgr ? 'mExamTableBody' : 'sExamTableBody');
@@ -6377,7 +6916,6 @@
           (s.student_name && s.student_name.toLowerCase().includes(search)) ||
           (s.father_name && s.father_name.toLowerCase().includes(search)) ||
           (s.phone && s.phone.includes(search)) ||
-          (s.alt_phone && s.alt_phone.includes(search)) ||
           (s.course && s.course.toLowerCase().includes(search)) ||
           (s.learner_code && s.learner_code.toLowerCase().includes(search))
         );
@@ -6385,29 +6923,50 @@
 
       if (filtered.length === 0) {
         if (emptyState) emptyState.classList.remove('hidden');
+        if (isMgr) refreshBulkBarUI('exams');
         return;
       }
       if (emptyState) emptyState.classList.add('hidden');
 
-      filtered.forEach((s, idx) => {
+      filtered.forEach(s => {
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-slate-50/80 transition';
 
-        const statusBadge = getExamStatusBadge(s.call_status);
+        let statusBadge = '<span class="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[10px] font-bold">Not Called</span>';
+        if (s.call_status === 'CONFIRMED') {
+          statusBadge = '<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-black border border-emerald-200 flex items-center gap-1 w-fit"><i data-lucide="check" class="w-3 h-3"></i> Confirmed</span>';
+        } else if (s.call_status === 'ABSENT') {
+          statusBadge = '<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 text-[10px] font-black border border-rose-200">Absent</span>';
+        } else if (s.call_status === 'CALL_BACK') {
+          statusBadge = '<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-black border border-amber-200">Call Back</span>';
+        } else if (s.call_status === 'FEE_ISSUE') {
+          statusBadge = '<span class="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-black border border-purple-200">Fee Issue</span>';
+        }
+
         const phoneClean = (s.phone || '').replace(/[^0-9]/g, '');
-        const altClean = (s.alt_phone || '').replace(/[^0-9]/g, '');
         const waLink = `https://wa.me/91${phoneClean}`;
         const telLink = `tel:${phoneClean}`;
+        const rangeText = formatExamDateRangeText(s);
+        const isChecked = isMgr && bulkSelectionSets.exams.has(Number(s.id)) ? 'checked' : '';
 
         tr.innerHTML = `
-          <td class="py-3 px-3 text-xs font-bold text-slate-400">${idx + 1}</td>
+          ${isMgr ? `
+            <td class="py-3 pl-4 pr-2 w-10">
+              <input type="checkbox" value="${s.id}" ${isChecked} onchange="toggleBulkRow('exams', ${s.id}, this.checked)" class="bulk-chk-exams w-4 h-4 rounded accent-rose-600 cursor-pointer" />
+            </td>
+          ` : ''}
           <td class="py-3 px-4">
-            <div class="font-black text-slate-800 text-xs">${escapeHtml(s.student_name)}</div>
-            ${s.father_name ? `<div class="text-[11px] text-slate-400">Father: ${escapeHtml(s.father_name)}</div>` : ''}
+            <div class="flex items-center gap-2.5">
+              ${renderStudentAvatarHtml(s, { size: 'w-8 h-8', isExam: true, allowEdit: false })}
+              <div class="min-w-0">
+                <div class="font-black text-slate-800 text-xs">${escapeHtml(s.student_name)}</div>
+                <div class="text-[11px] text-slate-400">Father: ${escapeHtml(s.father_name || '--')}</div>
+              </div>
+            </div>
           </td>
           <td class="py-3 px-3">
             <div class="flex items-center gap-1.5">
-              <a href="${telLink}" class="font-mono font-bold text-slate-800 hover:text-indigo-600 transition flex items-center gap-1">
+              <a href="${telLink}" class="font-bold text-slate-800 hover:text-indigo-600 transition flex items-center gap-1">
                 <i data-lucide="phone" class="w-3.5 h-3.5 text-indigo-500"></i>
                 <span>${escapeHtml(s.phone)}</span>
               </a>
@@ -6415,17 +6974,7 @@
                 <i data-lucide="message-circle" class="w-3.5 h-3.5"></i>
               </a>
             </div>
-            ${s.alt_phone ? `
-              <div class="flex items-center gap-1.5 mt-1">
-                <a href="tel:${altClean}" class="font-mono text-[11px] font-semibold text-slate-500 hover:text-indigo-600 transition flex items-center gap-1">
-                  <i data-lucide="phone-forwarded" class="w-3 h-3 text-slate-400"></i>
-                  <span>${escapeHtml(s.alt_phone)}</span>
-                </a>
-                <a href="https://wa.me/91${altClean}" target="_blank" class="p-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-600 transition" title="WhatsApp 2nd No.">
-                  <i data-lucide="message-circle" class="w-3 h-3"></i>
-                </a>
-              </div>
-            ` : ''}
+            ${s.alt_phone ? `<div class="text-[10px] text-slate-400">Alt: ${escapeHtml(s.alt_phone)}</div>` : ''}
           </td>
           <td class="py-3 px-3">
             <div class="font-bold text-slate-700">${escapeHtml(s.course || 'Course')}</div>
@@ -6438,22 +6987,21 @@
             ${statusBadge}
           </td>
           <td class="py-3 px-4">
-            <div class="text-xs ${s.remarks ? 'text-slate-700 font-medium' : 'text-slate-400 italic'}">${escapeHtml(s.remarks || 'No notes yet')}</div>
+            <div class="text-xs text-slate-700 font-medium">${escapeHtml(s.remarks || 'No remarks')}</div>
             ${s.last_called_by ? `<div class="text-[10px] text-slate-400 mt-0.5">Caller: ${escapeHtml(s.last_called_by)}</div>` : ''}
           </td>
           <td class="py-3 px-4 text-right">
             <div class="flex items-center justify-end gap-1.5">
-              <button onclick="openLogExamCallModal(${s.id})" class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg transition text-[11px] inline-flex items-center gap-1 shadow-xs whitespace-nowrap">
-                <i data-lucide="message-square-plus" class="w-3.5 h-3.5"></i>
-                <span>Call Action</span>
+              <button onclick="openLogExamCallModal(${s.id}, '${escapeHtml(s.student_name)}', '${escapeHtml(s.phone)}', '${escapeHtml(s.course || '')}', '${escapeHtml(rangeText)}')" class="px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-lg transition text-[11px] flex items-center gap-1 shadow-xs">
+                <i data-lucide="phone-call" class="w-3 h-3"></i>
+                <span>Confirm</span>
               </button>
               ${isMgr ? `
                 <button onclick="openEditExamStudentModal(${s.id})" class="p-1.5 bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-700 rounded-lg transition" title="Edit Student / Exam Dates">
-                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  <i data-lucide="pencil" class="w-3 h-3"></i>
                 </button>
-                <button onclick="deleteExamStudent(${s.id}, '${escapeHtml(s.student_name)}')" class="px-2 py-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 font-bold rounded-lg transition text-[11px] inline-flex items-center gap-1" title="Delete Student from Exam List">
-                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                  <span>Delete</span>
+                <button onclick="deleteExamStudent(${s.id}, '${escapeHtml(s.student_name)}')" class="p-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 rounded-lg transition" title="Remove from Exam List">
+                  <i data-lucide="trash-2" class="w-3 h-3"></i>
                 </button>
               ` : ''}
             </div>
@@ -6461,7 +7009,31 @@
         `;
         tbody.appendChild(tr);
       });
+      if (isMgr) refreshBulkBarUI('exams');
       lucide.createIcons({ root: tbody });
+    }
+
+    async function bulkDeleteExamStudents() {
+      const ids = Array.from(bulkSelectionSets.exams);
+      if (ids.length === 0) return;
+      if (!confirm(`Remove ${ids.length} selected student(s) from this month's Exam Calling list?`)) return;
+      try {
+        const res = await fetch('/api/exams/students/bulk-delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          clearBulkSelection('exams');
+          showToast(data.message || 'Students removed from exam list');
+          loadExamStudents(true);
+        } else {
+          showToast(data.error || 'Failed to delete', false);
+        }
+      } catch (err) {
+        showToast('Network error', false);
+      }
     }
 
     function openAddExamStudentModal(leadId = null, name = '') {
@@ -6629,33 +7201,12 @@
       }
     }
 
-    function setExamCallQuickNote(noteText) {
-      const box = document.getElementById('logExamRemarks');
-      if (!box) return;
-      box.value = noteText;
-      box.focus();
-    }
-
-    function openLogExamCallModal(id) {
-      const s = (examStudentsList || []).find(x => x.id === id);
-      if (!s) return;
-      document.getElementById('logExamStudentId').value = s.id;
-      document.getElementById('logExamStudentName').innerText = s.student_name || '--';
-      const phones = [s.phone, s.alt_phone].filter(Boolean).join(' / ');
-      document.getElementById('logExamPhone').innerText = phones || '--';
-      document.getElementById('logExamDate').innerText = formatExamDateRangeText(s);
-
-      const sel = document.getElementById('logExamCallStatus');
-      if (sel) {
-        sel.value = (s.call_status && s.call_status !== 'NOT_CALLED') ? s.call_status : 'CONFIRMED';
-      }
-      const rem = document.getElementById('logExamRemarks');
-      if (rem) {
-        rem.value = s.remarks || '';
-      }
-
+    function openLogExamCallModal(id, studentName, phone, course, examDateRange) {
+      document.getElementById('logExamStudentId').value = id;
+      document.getElementById('logExamStudentName').innerText = studentName;
+      document.getElementById('logExamPhone').innerText = phone;
+      document.getElementById('logExamDate').innerText = examDateRange || 'Dates TBD';
       openModal('logExamCallModal');
-      setTimeout(() => { if (rem) rem.focus(); }, 60);
     }
 
     async function handleExamCallSubmit(e) {
