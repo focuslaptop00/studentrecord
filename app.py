@@ -167,6 +167,17 @@ def init_db():
             cursor.execute("ALTER TABLE leads ADD COLUMN fee_remarks TEXT DEFAULT ''")
         if "photo" not in columns:
             cursor.execute("ALTER TABLE leads ADD COLUMN photo TEXT DEFAULT ''")
+        if "approval_status" not in columns:
+            cursor.execute("ALTER TABLE leads ADD COLUMN approval_status TEXT DEFAULT 'APPROVED'")
+        if "created_by" not in columns:
+            cursor.execute("ALTER TABLE leads ADD COLUMN created_by INTEGER")
+        if "created_by_name" not in columns:
+            cursor.execute("ALTER TABLE leads ADD COLUMN created_by_name TEXT DEFAULT ''")
+        if "approved_by" not in columns:
+            cursor.execute("ALTER TABLE leads ADD COLUMN approved_by TEXT DEFAULT ''")
+        if "approved_at" not in columns:
+            cursor.execute("ALTER TABLE leads ADD COLUMN approved_at TEXT DEFAULT ''")
+        cursor.execute("UPDATE leads SET approval_status = 'APPROVED' WHERE approval_status IS NULL OR approval_status = ''")
 
         # Permanent blocklist for deleted students so deleted records never return via imports/webhooks
         cursor.execute("""
@@ -233,6 +244,48 @@ def init_db():
             cursor.execute("ALTER TABLE exam_students ADD COLUMN exam_end_date TEXT")
         if "photo" not in exam_cols:
             cursor.execute("ALTER TABLE exam_students ADD COLUMN photo TEXT DEFAULT ''")
+        if "approval_status" not in exam_cols:
+            cursor.execute("ALTER TABLE exam_students ADD COLUMN approval_status TEXT DEFAULT 'APPROVED'")
+        if "created_by" not in exam_cols:
+            cursor.execute("ALTER TABLE exam_students ADD COLUMN created_by INTEGER")
+        if "created_by_name" not in exam_cols:
+            cursor.execute("ALTER TABLE exam_students ADD COLUMN created_by_name TEXT DEFAULT ''")
+        if "approved_by" not in exam_cols:
+            cursor.execute("ALTER TABLE exam_students ADD COLUMN approved_by TEXT DEFAULT ''")
+        if "approved_at" not in exam_cols:
+            cursor.execute("ALTER TABLE exam_students ADD COLUMN approved_at TEXT DEFAULT ''")
+        cursor.execute("UPDATE exam_students SET approval_status = 'APPROVED' WHERE approval_status IS NULL OR approval_status = ''")
+
+        # Student Certificates Tracking & Handover Table
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS certificates (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                student_id INTEGER,
+                learner_code TEXT DEFAULT '',
+                student_name TEXT NOT NULL,
+                father_name TEXT DEFAULT '',
+                phone TEXT DEFAULT '',
+                course TEXT DEFAULT '',
+                course_name TEXT DEFAULT '',
+                total_certificates INTEGER DEFAULT 1,
+                admission_batch TEXT DEFAULT '',
+                sheet_source TEXT DEFAULT '',
+                status TEXT DEFAULT 'ARRIVED',
+                collected_by_name TEXT DEFAULT '',
+                collected_by_phone TEXT DEFAULT '',
+                collected_date TEXT DEFAULT '',
+                handed_over_by TEXT DEFAULT '',
+                remarks TEXT DEFAULT '',
+                approval_status TEXT DEFAULT 'APPROVED',
+                created_by INTEGER,
+                created_by_name TEXT DEFAULT '',
+                approved_by TEXT DEFAULT '',
+                approved_at TEXT DEFAULT '',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (student_id) REFERENCES leads(id)
+            )
+        """)
 
         # Exam Month Settings Table (for admin visibility toggle & monthly archive)
         cursor.execute("""
@@ -355,6 +408,54 @@ def init_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_call_logs_lead_id ON call_logs(lead_id);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_call_logs_caller_id ON call_logs(caller_id);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_certs_code ON certificates(learner_code);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_certs_approval ON certificates(approval_status);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_certs_status ON certificates(status);")
+
+        # One-time initial seed of uploaded certificate list (if not already seeded)
+        cursor.execute("SELECT value FROM settings WHERE key = 'cert_seed_v1_done'")
+        cert_seeded = cursor.fetchone()
+        if not cert_seeded:
+            cursor.execute("SELECT COUNT(*) FROM certificates")
+            if cursor.fetchone()[0] == 0:
+                seed_path = os.path.join(os.path.dirname(__file__), "certificates_seed.json")
+                if os.path.exists(seed_path):
+                    try:
+                        with open(seed_path, "r", encoding="utf-8") as sf:
+                            cert_rows = json.load(sf)
+                        code_map = {}
+                        name_map = {}
+                        for lr in cursor.execute("SELECT id, name, father_name, phone, learner_code FROM leads"):
+                            lc = str(lr["learner_code"] or "").strip()
+                            if lc and lc not in code_map:
+                                code_map[lc] = (lr["id"], lr["phone"] or "")
+                            nk = (str(lr["name"] or "").strip().lower(), str(lr["father_name"] or "").strip().lower())
+                            if nk[0] and nk not in name_map:
+                                name_map[nk] = (lr["id"], lr["phone"] or "")
+
+                        for cr in cert_rows:
+                            lc = str(cr.get("learner_code") or "").strip()
+                            sn = str(cr.get("student_name") or "").strip()
+                            fn = str(cr.get("father_name") or "").strip()
+                            linked_id, linked_phone = code_map.get(lc) or name_map.get((sn.lower(), fn.lower())) or (None, "")
+                            cursor.execute("""
+                                INSERT INTO certificates (
+                                    student_id, learner_code, student_name, father_name, phone,
+                                    course, course_name, total_certificates, admission_batch, sheet_source,
+                                    status, collected_by_name, collected_by_phone, collected_date,
+                                    approval_status, approved_by, created_by_name
+                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'APPROVED', 'Admin Seed', 'Admin')
+                            """, (
+                                linked_id, lc, sn, fn, linked_phone,
+                                cr.get("course", ""), cr.get("course_name", ""),
+                                int(cr.get("total_certificates") or 1),
+                                cr.get("admission_batch", ""), cr.get("sheet_source", ""),
+                                cr.get("status", "ARRIVED"), cr.get("collected_by_name", ""),
+                                cr.get("collected_by_phone", ""), cr.get("collected_date", "")
+                            ))
+                    except Exception as _ce:
+                        print(f"Certificate seed warning: {_ce}")
+            cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('cert_seed_v1_done', '1')")
 
         conn.commit()
 
@@ -454,6 +555,13 @@ def login_required(f):
             return jsonify({"error": "Unauthorized. Please log in."}), 401
         return f(*args, **kwargs)
     return decorated_function
+
+
+def is_real_manager_session():
+    """True only for active Admin / Manager accounts (never for Savita owner preview or regular staff)."""
+    if not session.get("user_id") or session.get("username") == "savita":
+        return False
+    return bool(session.get("role") == "manager" or session.get("username") == "arsh" or session.get("user_id") == 1)
 
 
 def manager_required(f):
@@ -704,48 +812,145 @@ def remove_from_deleted_blocklist(cursor, rows):
             cursor.execute("DELETE FROM deleted_records_blocklist WHERE LOWER(TRIM(learner_code)) = LOWER(?)", (code,))
 
 
-def is_record_in_blocklist(cursor, name="", phone="", learner_code="", course=""):
+def is_record_in_blocklist(cursor, name="", phone="", learner_code="", course="", record_type=None):
     name_clean = (name or "").strip()
     phone_norm = normalize_phone_digits(phone)
     code_clean = (learner_code or "").strip()
     course_clean = (course or "").strip()
+    type_clause = " AND record_type = ?" if record_type else ""
+    type_params = [record_type] if record_type else []
 
     if code_clean:
-        cursor.execute("""
+        cursor.execute(f"""
             SELECT 1 FROM deleted_records_blocklist
             WHERE LOWER(TRIM(learner_code)) = LOWER(?)
               AND (LOWER(TRIM(COALESCE(course, ''))) = LOWER(?) OR TRIM(COALESCE(course, '')) = '' OR ? = '')
+              {type_clause}
             LIMIT 1
-        """, (code_clean, course_clean, course_clean))
+        """, [code_clean, course_clean, course_clean] + type_params)
         if cursor.fetchone():
             return True
-        cursor.execute("""
-            SELECT 1 FROM leads
-            WHERE is_deleted = 1 AND LOWER(TRIM(COALESCE(learner_code, ''))) = LOWER(?)
-              AND (LOWER(TRIM(COALESCE(course, ''))) = LOWER(?) OR TRIM(COALESCE(course, '')) = '' OR ? = '')
-            LIMIT 1
-        """, (code_clean, course_clean, course_clean))
-        if cursor.fetchone():
-            return True
+        if record_type != "certificate":
+            cursor.execute("""
+                SELECT 1 FROM leads
+                WHERE is_deleted = 1 AND LOWER(TRIM(COALESCE(learner_code, ''))) = LOWER(?)
+                  AND (LOWER(TRIM(COALESCE(course, ''))) = LOWER(?) OR TRIM(COALESCE(course, '')) = '' OR ? = '')
+                LIMIT 1
+            """, (code_clean, course_clean, course_clean))
+            if cursor.fetchone():
+                return True
 
     if phone_norm and name_clean:
         like_suffix = f"%{phone_norm}"
-        cursor.execute("""
+        cursor.execute(f"""
             SELECT 1 FROM deleted_records_blocklist
-            WHERE phone = ? AND LOWER(TRIM(name)) = LOWER(?)
+            WHERE phone = ? AND LOWER(TRIM(name)) = LOWER(?) {type_clause}
             LIMIT 1
-        """, (phone_norm, name_clean))
+        """, [phone_norm, name_clean] + type_params)
         if cursor.fetchone():
             return True
-        cursor.execute("""
-            SELECT 1 FROM leads
-            WHERE is_deleted = 1 AND (phone = ? OR phone LIKE ?) AND LOWER(TRIM(name)) = LOWER(?)
-            LIMIT 1
-        """, (phone_norm, like_suffix, name_clean))
-        if cursor.fetchone():
-            return True
+        if record_type != "certificate":
+            cursor.execute("""
+                SELECT 1 FROM leads
+                WHERE is_deleted = 1 AND (phone = ? OR phone LIKE ?) AND LOWER(TRIM(name)) = LOWER(?)
+                LIMIT 1
+            """, (phone_norm, like_suffix, name_clean))
+            if cursor.fetchone():
+                return True
 
     return False
+
+
+def excel_serial_or_date_str(val):
+    """Normalize dates/numbers imported from Excel or CSV without trailing .0."""
+    if val is None:
+        return ""
+    if isinstance(val, (datetime, date)):
+        return val.strftime("%Y-%m-%d")
+    s = str(val).strip()
+    if re.match(r"^\d{5}(\.0+)?$", s):
+        days = int(float(s))
+        if 30000 <= days <= 60000:
+            from datetime import timedelta
+            return (date(1899, 12, 30) + timedelta(days=days)).isoformat()
+    if s.endswith(".0") and s[:-2].isdigit():
+        return s[:-2]
+    return s
+
+
+def parse_spreadsheet_sheets(file_obj, filename, read_all_sheets=True):
+    """Parse CSV or multi-sheet XLSX using openpyxl when available or stdlib zipfile XML fallback."""
+    lower = (filename or "").lower()
+    sheets_out = []
+
+    if lower.endswith(".csv"):
+        stream = io.StringIO(file_obj.stream.read().decode("utf-8", errors="ignore"))
+        rows = [[excel_serial_or_date_str(c) for c in row] for row in csv.reader(stream) if row and any(row)]
+        sheets_out.append(("CSV", rows))
+        return sheets_out
+
+    raw_bytes = file_obj.stream.read()
+    if HAS_OPENPYXL and (lower.endswith(".xlsx") or lower.endswith(".xlsm")):
+        wb = openpyxl.load_workbook(io.BytesIO(raw_bytes), data_only=True)
+        target_names = wb.sheetnames if read_all_sheets else [wb.sheetnames[0]]
+        for sname in target_names:
+            ws = wb[sname]
+            rows = []
+            for r in ws.iter_rows(values_only=True):
+                if r and any(r):
+                    rows.append([excel_serial_or_date_str(c) for c in r])
+            sheets_out.append((sname, rows))
+        return sheets_out
+
+    if lower.endswith(".xlsx") or lower.endswith(".xlsm"):
+        import zipfile
+        import xml.etree.ElementTree as ET
+        with zipfile.ZipFile(io.BytesIO(raw_bytes)) as z:
+            shared = []
+            if "xl/sharedStrings.xml" in z.namelist():
+                for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter():
+                    if si.tag.endswith("si"):
+                        shared.append("".join(t.text or "" for t in si.iter() if t.tag.endswith("t")))
+
+            def col_to_idx(ref):
+                letters = "".join(ch for ch in ref if ch.isalpha())
+                res = 0
+                for ch in letters:
+                    res = res * 26 + (ord(ch.upper()) - ord("A") + 1)
+                return res - 1
+
+            xml_sheets = sorted(n for n in z.namelist() if n.startswith("xl/worksheets/sheet") and n.endswith(".xml"))
+            if not read_all_sheets:
+                xml_sheets = xml_sheets[:1]
+            for idx_s, spath in enumerate(xml_sheets, 1):
+                root = ET.fromstring(z.read(spath))
+                rows = []
+                for row_el in root.iter():
+                    if row_el.tag.endswith("}row") or row_el.tag == "row":
+                        cells = {}
+                        max_c = 0
+                        for c in row_el:
+                            ref = c.attrib.get("r", "")
+                            cidx = col_to_idx(ref) if ref else max_c
+                            max_c = max(max_c, cidx + 1)
+                            t = c.attrib.get("t")
+                            v_el = next((ch for ch in c if ch.tag.endswith("v") or ch.tag.endswith("is")), None)
+                            if v_el is None:
+                                val = ""
+                            elif t == "s":
+                                val = shared[int(v_el.text)]
+                            elif t == "inlineStr":
+                                val = "".join(x.text or "" for x in v_el.iter() if x.tag.endswith("t"))
+                            else:
+                                val = v_el.text or ""
+                            cells[cidx] = excel_serial_or_date_str(val)
+                        row_list = [cells.get(i, "") for i in range(max_c)]
+                        if any(row_list):
+                            rows.append(row_list)
+                sheets_out.append((f"Sheet{idx_s}", rows))
+        return sheets_out
+
+    raise ValueError("Unsupported file format. Upload .xlsx or .csv")
 
 
 def _clean_int_ids(raw_ids):
@@ -1109,7 +1314,9 @@ def staff_get_leads():
                (SELECT COALESCE(u.name, 'Staff') FROM call_logs cl LEFT JOIN users u ON cl.caller_id = u.id WHERE cl.lead_id = l.id ORDER BY cl.id DESC LIMIT 1) as last_caller_name,
                (SELECT COUNT(*) FROM call_logs WHERE lead_id = l.id) as total_calls
         FROM leads l
-        WHERE (l.record_type = 'admitted' OR l.record_type IS NULL) AND (l.is_deleted = 0 OR l.is_deleted IS NULL)
+        WHERE (l.record_type = 'admitted' OR l.record_type IS NULL)
+          AND (l.is_deleted = 0 OR l.is_deleted IS NULL)
+          AND COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'
     """
     params = []
 
@@ -1165,10 +1372,10 @@ def staff_get_leads():
 def staff_get_lead_detail(lead_id):
     with get_db() as conn:
         cursor = conn.cursor()
-        # Only select allowed fields
+        # Only select allowed published fields
         cursor.execute("""
             SELECT id, name, father_name, phone, alt_phone, course, batch, city, status, next_followup_date, updated_at, photo
-            FROM leads WHERE id = ?
+            FROM leads WHERE id = ? AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'
         """, (lead_id,))
         lead = cursor.fetchone()
         if not lead:
@@ -1192,6 +1399,8 @@ def staff_get_lead_detail(lead_id):
 @app.route("/api/staff/lead/<int:lead_id>/call", methods=["POST"])
 @login_required
 def staff_log_call(lead_id):
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
     user_id = session["user_id"]
     data = request.json or {}
     status = data.get("status", "").strip()
@@ -1209,10 +1418,13 @@ def staff_log_call(lead_id):
 
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT id FROM leads WHERE id = ?", (lead_id,))
+        cursor.execute(
+            "SELECT id FROM leads WHERE id = ? AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'",
+            (lead_id,)
+        )
         lead = cursor.fetchone()
         if not lead:
-            return jsonify({"error": "Lead not found"}), 404
+            return jsonify({"error": "Lead not found or pending Admin approval"}), 404
 
         cursor.execute("""
             INSERT INTO call_logs (lead_id, caller_id, status, remarks, next_followup_date, created_at)
@@ -1244,21 +1456,21 @@ def staff_stats():
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Shared admitted students count
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL)")
+        # Shared admitted students count (published only)
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
         total_shared_leads = cursor.fetchone()[0]
 
-        # My enquiries stats (exclusive to this staff)
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND assigned_to = ? AND (is_deleted = 0 OR is_deleted IS NULL)", (user_id,))
+        # My enquiries stats (published only)
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND assigned_to = ? AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (user_id,))
         my_enquiries_total = cursor.fetchone()[0]
 
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND assigned_to = ? AND status = 'ADMISSION_DONE' AND (is_deleted = 0 OR is_deleted IS NULL)", (user_id,))
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND assigned_to = ? AND status = 'ADMISSION_DONE' AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (user_id,))
         my_admissions_done = cursor.fetchone()[0]
 
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND assigned_to = ? AND status = 'CANCELLED' AND (is_deleted = 0 OR is_deleted IS NULL)", (user_id,))
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND assigned_to = ? AND status = 'CANCELLED' AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (user_id,))
         my_cancelled = cursor.fetchone()[0]
 
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND assigned_to = ? AND status NOT IN ('ADMISSION_DONE', 'CANCELLED') AND (is_deleted = 0 OR is_deleted IS NULL)", (user_id,))
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND assigned_to = ? AND status NOT IN ('ADMISSION_DONE', 'CANCELLED') AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (user_id,))
         my_enquiries_pending = cursor.fetchone()[0]
 
         cursor.execute("""
@@ -1270,15 +1482,16 @@ def staff_stats():
         cursor.execute("""
             SELECT COUNT(*) FROM leads
             WHERE assigned_to = ? AND status = 'FOLLOW_UP' AND DATE(next_followup_date) <= ?
+              AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'
         """, (user_id, today_str))
         followups_due = cursor.fetchone()[0]
 
         # Fees Pending count
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND is_fee_pending = 1")
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND is_fee_pending = 1")
         total_fees_pending = cursor.fetchone()[0]
 
-        # All active institute enquiries count
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND (is_deleted = 0 OR is_deleted IS NULL)")
+        # All active published institute enquiries count
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
         total_enquiries = cursor.fetchone()[0]
 
         # Current Month Exam Calling info
@@ -1287,8 +1500,22 @@ def staff_stats():
         exam_vis_row = cursor.fetchone()
         exam_visible_to_staff = exam_vis_row["is_visible_to_staff"] if exam_vis_row else 1
 
-        cursor.execute("SELECT COUNT(*) FROM exam_students WHERE month_code = ?", (curr_m_code,))
+        cursor.execute("SELECT COUNT(*) FROM exam_students WHERE month_code = ? AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (curr_m_code,))
         total_exam_students = cursor.fetchone()[0] if exam_visible_to_staff else 0
+
+        # Certificates stats
+        cursor.execute("SELECT COUNT(*) FROM certificates WHERE COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
+        total_certificates = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM certificates WHERE COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND status = 'ARRIVED'")
+        pending_handover_certificates = cursor.fetchone()[0]
+
+        # Pending submissions waiting for admin approval (for this staff user)
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE created_by = ? AND approval_status = 'PENDING' AND (is_deleted = 0 OR is_deleted IS NULL)", (user_id,))
+        my_p_leads = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM certificates WHERE created_by = ? AND approval_status = 'PENDING'", (user_id,))
+        my_p_certs = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM exam_students WHERE created_by = ? AND approval_status = 'PENDING'", (user_id,))
+        my_p_exams = cursor.fetchone()[0]
 
         return jsonify({
             "total_leads": total_shared_leads,
@@ -1304,7 +1531,10 @@ def staff_stats():
             "total_fees_pending": total_fees_pending,
             "total_exam_students": total_exam_students,
             "exam_visible_to_staff": exam_visible_to_staff,
-            "current_exam_month": curr_m_code
+            "current_exam_month": curr_m_code,
+            "total_certificates": total_certificates,
+            "pending_handover_certificates": pending_handover_certificates,
+            "my_pending_submissions": my_p_leads + my_p_certs + my_p_exams
         })
 
 
@@ -1332,15 +1562,15 @@ def compute_staff_performance(cursor, today_str=None):
                ) as last_call_at,
                (
                    SELECT COUNT(*) FROM leads l
-                   WHERE l.record_type = 'enquiry' AND (l.is_deleted = 0 OR l.is_deleted IS NULL) AND l.assigned_to = u.id
+                   WHERE l.record_type = 'enquiry' AND (l.is_deleted = 0 OR l.is_deleted IS NULL) AND COALESCE(l.approval_status, 'APPROVED') = 'APPROVED' AND l.assigned_to = u.id
                ) as enquiries_assigned,
                (
                    SELECT COUNT(*) FROM leads l
-                   WHERE l.record_type = 'enquiry' AND (l.is_deleted = 0 OR l.is_deleted IS NULL) AND l.assigned_to = u.id AND l.status = 'ADMISSION_DONE'
+                   WHERE l.record_type = 'enquiry' AND (l.is_deleted = 0 OR l.is_deleted IS NULL) AND COALESCE(l.approval_status, 'APPROVED') = 'APPROVED' AND l.assigned_to = u.id AND l.status = 'ADMISSION_DONE'
                ) as admissions_done,
                (
                    SELECT COUNT(*) FROM leads l
-                   WHERE l.record_type = 'enquiry' AND (l.is_deleted = 0 OR l.is_deleted IS NULL) AND l.assigned_to = u.id AND l.status = 'CANCELLED'
+                   WHERE l.record_type = 'enquiry' AND (l.is_deleted = 0 OR l.is_deleted IS NULL) AND COALESCE(l.approval_status, 'APPROVED') = 'APPROVED' AND l.assigned_to = u.id AND l.status = 'CANCELLED'
                ) as cancelled_count
         FROM users u
         WHERE u.role = 'staff' AND LOWER(COALESCE(u.username, '')) != 'savita'
@@ -1390,21 +1620,21 @@ def manager_stats():
     with get_db() as conn:
         cursor = conn.cursor()
 
-        # Admitted students pool (SOLAR 1,929 records)
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL)")
+        # Admitted students pool (published only)
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
         total_admitted_students = cursor.fetchone()[0]
 
-        # Inquiries pool
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND (is_deleted = 0 OR is_deleted IS NULL)")
+        # Inquiries pool (published only)
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
         total_enquiries = cursor.fetchone()[0]
 
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND status = 'ADMISSION_DONE' AND (is_deleted = 0 OR is_deleted IS NULL)")
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND status = 'ADMISSION_DONE' AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
         enquiries_converted = cursor.fetchone()[0]
 
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND status = 'CANCELLED' AND (is_deleted = 0 OR is_deleted IS NULL)")
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND status = 'CANCELLED' AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
         enquiries_cancelled = cursor.fetchone()[0]
 
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND status NOT IN ('ADMISSION_DONE', 'CANCELLED') AND (is_deleted = 0 OR is_deleted IS NULL)")
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND status NOT IN ('ADMISSION_DONE', 'CANCELLED') AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
         enquiries_pending = cursor.fetchone()[0]
 
         cursor.execute("SELECT COUNT(*) FROM leads WHERE is_deleted = 1")
@@ -1413,13 +1643,13 @@ def manager_stats():
         cursor.execute("SELECT COUNT(*) FROM call_logs WHERE DATE(created_at) = ?", (today_str,))
         calls_today = cursor.fetchone()[0]
 
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE status = 'FOLLOW_UP' AND DATE(next_followup_date) <= ? AND (is_deleted = 0 OR is_deleted IS NULL)", (today_str,))
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE status = 'FOLLOW_UP' AND DATE(next_followup_date) <= ? AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (today_str,))
         pending_followups = cursor.fetchone()[0]
 
         staff_list = compute_staff_performance(cursor, today_str)
 
         # Fees Pending count
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND is_fee_pending = 1")
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND is_fee_pending = 1")
         total_fees_pending = cursor.fetchone()[0]
 
         # Current Month Exam Calling info
@@ -1428,8 +1658,22 @@ def manager_stats():
         exam_vis_row = cursor.fetchone()
         exam_visible_to_staff = exam_vis_row["is_visible_to_staff"] if exam_vis_row else 1
 
-        cursor.execute("SELECT COUNT(*) FROM exam_students WHERE month_code = ?", (curr_m_code,))
+        cursor.execute("SELECT COUNT(*) FROM exam_students WHERE month_code = ? AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (curr_m_code,))
         total_exam_students = cursor.fetchone()[0]
+
+        # Certificates & Pending Admin Approvals counts
+        cursor.execute("SELECT COUNT(*) FROM certificates WHERE COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
+        total_certificates = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM certificates WHERE COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND status = 'ARRIVED'")
+        pending_handover_certificates = cursor.fetchone()[0]
+
+        cursor.execute("SELECT COUNT(*) FROM leads WHERE approval_status = 'PENDING' AND (is_deleted = 0 OR is_deleted IS NULL)")
+        p_leads = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM certificates WHERE approval_status = 'PENDING'")
+        p_certs = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM exam_students WHERE approval_status = 'PENDING'")
+        p_exams = cursor.fetchone()[0]
+        pending_approvals_count = p_leads + p_certs + p_exams
 
         return jsonify({
             "total_leads": total_admitted_students,
@@ -1446,6 +1690,9 @@ def manager_stats():
             "total_exam_students": total_exam_students,
             "exam_visible_to_staff": exam_visible_to_staff,
             "current_exam_month": curr_m_code,
+            "total_certificates": total_certificates,
+            "pending_handover_certificates": pending_handover_certificates,
+            "pending_approvals_count": pending_approvals_count,
             "staff_performance": staff_list
         })
 
@@ -1466,7 +1713,9 @@ def manager_get_leads():
                (SELECT remarks FROM call_logs WHERE lead_id = l.id ORDER BY id DESC LIMIT 1) as last_remarks
         FROM leads l
         LEFT JOIN users u ON l.last_caller_id = u.id
-        WHERE (l.record_type = 'admitted' OR l.record_type IS NULL) AND (l.is_deleted = 0 OR l.is_deleted IS NULL)
+        WHERE (l.record_type = 'admitted' OR l.record_type IS NULL)
+          AND (l.is_deleted = 0 OR l.is_deleted IS NULL)
+          AND COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'
     """
     params = []
 
@@ -1497,10 +1746,10 @@ def manager_get_leads():
         cursor.execute(query, params)
         leads = [attach_photo_meta(dict(r)) for r in cursor.fetchall()]
 
-        cursor.execute("SELECT DISTINCT course FROM leads WHERE course IS NOT NULL AND course != '' AND (is_deleted = 0 OR is_deleted IS NULL) ORDER BY course ASC")
+        cursor.execute("SELECT DISTINCT course FROM leads WHERE course IS NOT NULL AND course != '' AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED' ORDER BY course ASC")
         courses = [r[0] for r in cursor.fetchall()]
 
-        cursor.execute("SELECT DISTINCT batch FROM leads WHERE batch IS NOT NULL AND batch != '' AND (is_deleted = 0 OR is_deleted IS NULL)")
+        cursor.execute("SELECT DISTINCT batch FROM leads WHERE batch IS NOT NULL AND batch != '' AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
         raw_batches = [r[0] for r in cursor.fetchall()]
         batches = sort_batches(raw_batches)
 
@@ -1511,47 +1760,96 @@ def manager_get_leads():
     })
 
 
+def _insert_student_lead(cursor, data, creator_user_id=None, creator_name="", is_admin_direct=True):
+    """Shared student insert helper enforcing Admin approval when submitted by staff."""
+    name = (data.get("name") or "").strip()
+    father_name = (data.get("father_name") or "").strip()
+    phone = (data.get("phone") or "").strip()
+    alt_phone = (data.get("alt_phone") or "").strip()
+    email = (data.get("email") or "").strip()
+    course = (data.get("course") or "").strip()
+    batch = (data.get("batch") or "").strip()
+    city = (data.get("city") or "").strip()
+    learner_code = (data.get("learner_code") or "").strip()
+    photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
+    if photo_err:
+        return None, photo_err, 400
+    if not name or not phone:
+        return None, "Student Name and Phone Number are required", 400
+
+    cursor.execute(
+        "SELECT id, approval_status FROM leads WHERE phone = ? AND LOWER(name) = LOWER(?) AND (is_deleted = 0 OR is_deleted IS NULL)",
+        (phone, name)
+    )
+    dup = cursor.fetchone()
+    if dup:
+        if dup["approval_status"] == "PENDING":
+            return None, f"Student '{name}' ({phone}) is already pending Admin approval!", 400
+        return None, f"Student '{name}' with phone {phone} already exists in the portal!", 400
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    app_status = "APPROVED" if is_admin_direct else "PENDING"
+    src = "Manual / Manager" if is_admin_direct else f"Staff Request ({creator_name or 'Staff'})"
+    approved_by = (creator_name or "Admin") if is_admin_direct else ""
+    approved_at = now_str if is_admin_direct else ""
+
+    cursor.execute("""
+        INSERT INTO leads (
+            name, father_name, phone, alt_phone, email, course, batch, learner_code, city, photo,
+            source, status, record_type, approval_status, created_by, created_by_name, approved_by, approved_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', 'admitted', ?, ?, ?, ?, ?, ?)
+    """, (
+        name, father_name, phone, alt_phone, email, course, batch, learner_code, city, photo_clean or "",
+        src, app_status, creator_user_id, creator_name or "", approved_by, approved_at, now_str
+    ))
+    return cursor.lastrowid, None, 200
+
+
 @app.route("/api/manager/leads/create", methods=["POST"])
 @manager_required
 @permission_required("can_edit")
 def manager_create_lead():
     data = request.json or {}
-    name = data.get("name", "").strip()
-    father_name = data.get("father_name", "").strip()
-    phone = data.get("phone", "").strip()
-    alt_phone = data.get("alt_phone", "").strip()
-    email = data.get("email", "").strip()
-    course = data.get("course", "").strip()
-    batch = data.get("batch", "").strip()
-    city = data.get("city", "").strip()
-    photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
-    if photo_err:
-        return jsonify({"error": photo_err}), 400
-
-    if not name or not phone:
-        return jsonify({"error": "Student Name and Phone Number are required"}), 400
-
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    is_admin = is_real_manager_session()
     with get_db() as conn:
         cursor = conn.cursor()
-
-        # Check active duplicate
-        cursor.execute(
-            "SELECT id FROM leads WHERE phone = ? AND LOWER(name) = LOWER(?) AND (is_deleted = 0 OR is_deleted IS NULL)",
-            (phone, name)
+        lead_id, err, status_code = _insert_student_lead(
+            cursor,
+            data,
+            creator_user_id=session.get("user_id"),
+            creator_name=session.get("name") or session.get("username") or "Admin",
+            is_admin_direct=is_admin
         )
-        if cursor.fetchone():
-            return jsonify({"error": f"Student '{name}' with phone {phone} already exists in the portal!"}), 400
-
-        cursor.execute("""
-            INSERT INTO leads (name, father_name, phone, alt_phone, email, course, batch, city, photo, source, status, record_type, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Manual / Manager', 'NEW', 'admitted', ?)
-        """, (name, father_name, phone, alt_phone, email, course, batch, city, photo_clean or "", now_str))
-        lead_id = cursor.lastrowid
+        if err:
+            return jsonify({"error": err}), status_code
         conn.commit()
-        bump_sync_version()
+    bump_sync_version()
+    msg = "Lead added to shared directory successfully" if is_admin else "Student record submitted! Waiting for Admin approval before publishing."
+    return jsonify({"success": True, "lead_id": lead_id, "pending_approval": not is_admin, "message": msg})
 
-    return jsonify({"success": True, "lead_id": lead_id, "message": "Lead added to shared directory successfully"})
+
+@app.route("/api/staff/leads/request", methods=["POST"])
+@login_required
+def staff_request_add_lead():
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
+    data = request.json or {}
+    is_admin = is_real_manager_session()
+    with get_db() as conn:
+        cursor = conn.cursor()
+        lead_id, err, status_code = _insert_student_lead(
+            cursor,
+            data,
+            creator_user_id=session.get("user_id"),
+            creator_name=session.get("name") or session.get("username") or "Staff",
+            is_admin_direct=is_admin
+        )
+        if err:
+            return jsonify({"error": err}), status_code
+        conn.commit()
+    bump_sync_version()
+    msg = "Student added!" if is_admin else "Student record submitted! Admin approval ke baad directory mein publish hoga."
+    return jsonify({"success": True, "lead_id": lead_id, "pending_approval": not is_admin, "message": msg})
 
 
 @app.route("/api/manager/leads/bulk-delete", methods=["POST"])
@@ -1957,6 +2255,7 @@ def manager_get_enquiries():
         FROM leads l
         LEFT JOIN users u ON l.assigned_to = u.id
         WHERE l.record_type = 'enquiry' AND (l.is_deleted = 0 OR l.is_deleted IS NULL)
+          AND COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'
     """
     params = []
 
@@ -1990,27 +2289,45 @@ def manager_get_enquiries():
     return jsonify({"enquiries": enquiries})
 
 
+def _insert_enquiry_record(cursor, data, assigned_to=None, creator_user_id=None, creator_name="", is_admin_direct=True):
+    """Shared enquiry creation helper enforcing Admin approval when submitted by staff."""
+    name = (data.get("name") or "").strip()
+    phone = (data.get("phone") or "").strip()
+    alt_phone = (data.get("alt_phone") or "").strip()
+    father_name = (data.get("father_name") or "").strip()
+    city = (data.get("city") or "").strip()
+    course = (data.get("course") or "").strip()
+    source = (data.get("source") or "Walk-in Center").strip()
+    notes = (data.get("notes") or "").strip()
+    photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
+    if photo_err:
+        return None, photo_err, 400
+    if not name or not phone:
+        return None, "Candidate Name and Phone Number are required", 400
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    app_status = "APPROVED" if is_admin_direct else "PENDING"
+    approved_by = (creator_name or "Admin") if is_admin_direct else ""
+    approved_at = now_str if is_admin_direct else ""
+
+    cursor.execute("""
+        INSERT INTO leads (
+            name, father_name, phone, alt_phone, city, course, source, notes, photo,
+            status, assigned_to, record_type, approval_status, created_by, created_by_name, approved_by, approved_at, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, 'enquiry', ?, ?, ?, ?, ?, ?, ?)
+    """, (
+        name, father_name, phone, alt_phone, city, course, source, notes, photo_clean or "",
+        assigned_to, app_status, creator_user_id, creator_name or "", approved_by, approved_at, now_str, now_str
+    ))
+    return cursor.lastrowid, None, 200
+
+
 @app.route("/api/manager/enquiries", methods=["POST"])
 @manager_required
 @permission_required("can_edit")
 def manager_create_enquiry():
     data = request.json or {}
-    name = data.get("name", "").strip()
-    phone = data.get("phone", "").strip()
-    alt_phone = data.get("alt_phone", "").strip()
-    father_name = data.get("father_name", "").strip()
-    city = data.get("city", "").strip()
-    course = data.get("course", "").strip()
-    source = data.get("source", "Walk-in Center").strip()
-    notes = data.get("notes", "").strip()
     assigned_to = data.get("assigned_to", None)
-    photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
-    if photo_err:
-        return jsonify({"error": photo_err}), 400
-
-    if not name or not phone:
-        return jsonify({"error": "Candidate Name and Phone Number are required"}), 400
-
     if assigned_to == "" or assigned_to is None:
         assigned_to = None
     else:
@@ -2019,19 +2336,23 @@ def manager_create_enquiry():
         except (ValueError, TypeError):
             assigned_to = None
 
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-
+    is_admin = is_real_manager_session()
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("""
-            INSERT INTO leads (name, father_name, phone, alt_phone, city, course, source, notes, photo, status, assigned_to, record_type, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, 'enquiry', ?, ?)
-        """, (name, father_name, phone, alt_phone, city, course, source, notes, photo_clean or "", assigned_to, now_str, now_str))
-        enquiry_id = cursor.lastrowid
+        enquiry_id, err, status_code = _insert_enquiry_record(
+            cursor,
+            data,
+            assigned_to=assigned_to,
+            creator_user_id=session.get("user_id"),
+            creator_name=session.get("name") or session.get("username") or "Admin",
+            is_admin_direct=is_admin
+        )
+        if err:
+            return jsonify({"error": err}), status_code
         conn.commit()
-        bump_sync_version()
-
-    return jsonify({"success": True, "enquiry_id": enquiry_id, "message": "New Admission Inquiry added successfully!"})
+    bump_sync_version()
+    msg = "New Admission Inquiry added successfully!" if is_admin else "Inquiry submitted! Waiting for Admin approval before publishing."
+    return jsonify({"success": True, "enquiry_id": enquiry_id, "pending_approval": not is_admin, "message": msg})
 
 
 @app.route("/api/manager/enquiries/bulk-delete", methods=["POST"])
@@ -2135,6 +2456,7 @@ def staff_get_enquiries():
         FROM leads l
         LEFT JOIN users u ON l.assigned_to = u.id
         WHERE l.record_type = 'enquiry' AND (l.is_deleted = 0 OR l.is_deleted IS NULL)
+          AND COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'
     """
     params = []
 
@@ -2174,36 +2496,28 @@ def staff_get_enquiries():
 @app.route("/api/staff/enquiries", methods=["POST"])
 @login_required
 def staff_create_enquiry():
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
     user_id = session["user_id"]
     data = request.json or {}
-    name = data.get("name", "").strip()
-    phone = data.get("phone", "").strip()
-    alt_phone = data.get("alt_phone", "").strip()
-    father_name = data.get("father_name", "").strip()
-    city = data.get("city", "").strip()
-    course = data.get("course", "").strip()
-    source = data.get("source", "Walk-in Center").strip()
-    notes = data.get("notes", "").strip()
-    photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
-    if photo_err:
-        return jsonify({"error": photo_err}), 400
-
-    if not name or not phone:
-        return jsonify({"error": "Candidate Name and Phone Number are required"}), 400
-
-    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    is_admin = is_real_manager_session()
 
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("""
-            INSERT INTO leads (name, father_name, phone, alt_phone, city, course, source, notes, photo, status, assigned_to, record_type, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'NEW', ?, 'enquiry', ?, ?)
-        """, (name, father_name, phone, alt_phone, city, course, source, notes, photo_clean or "", user_id, now_str, now_str))
-        enquiry_id = cursor.lastrowid
+        enquiry_id, err, status_code = _insert_enquiry_record(
+            cursor,
+            data,
+            assigned_to=user_id,
+            creator_user_id=user_id,
+            creator_name=session.get("name") or session.get("username") or "Staff",
+            is_admin_direct=is_admin
+        )
+        if err:
+            return jsonify({"error": err}), status_code
         conn.commit()
-        bump_sync_version()
-
-    return jsonify({"success": True, "enquiry_id": enquiry_id, "message": "Inquiry added to pipeline!"})
+    bump_sync_version()
+    msg = "Inquiry added to pipeline!" if is_admin else "Inquiry submitted! Waiting for Admin approval before publishing."
+    return jsonify({"success": True, "enquiry_id": enquiry_id, "pending_approval": not is_admin, "message": msg})
 
 
 @app.route("/api/enquiries/<int:enquiry_id>/status", methods=["POST"])
@@ -2227,9 +2541,9 @@ def update_enquiry_status(enquiry_id):
         cursor = conn.cursor()
         # Verify ownership: manager can edit any; staff can edit their own or unassigned
         if is_manager:
-            cursor.execute("SELECT id, name FROM leads WHERE id = ? AND record_type = 'enquiry'", (enquiry_id,))
+            cursor.execute("SELECT id, name FROM leads WHERE id = ? AND record_type = 'enquiry' AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (enquiry_id,))
         else:
-            cursor.execute("SELECT id, name FROM leads WHERE id = ? AND record_type = 'enquiry' AND (assigned_to = ? OR assigned_to IS NULL)", (enquiry_id, user_id))
+            cursor.execute("SELECT id, name FROM leads WHERE id = ? AND record_type = 'enquiry' AND COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND (assigned_to = ? OR assigned_to IS NULL)", (enquiry_id, user_id))
         enquiry = cursor.fetchone()
         if not enquiry:
             return jsonify({"error": "Inquiry not found or access denied"}), 404
@@ -2456,6 +2770,7 @@ def get_fees_students():
             LEFT JOIN users u ON l.last_caller_id = u.id
             WHERE (l.record_type = 'admitted' OR l.record_type IS NULL)
               AND (l.is_deleted = 0 OR l.is_deleted IS NULL)
+              AND COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'
               AND l.is_fee_pending = 1
         """
         params = []
@@ -2488,7 +2803,7 @@ def get_fees_students():
                 for r in fetched
             ]
 
-        cursor.execute("SELECT COUNT(*) as cnt FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND is_fee_pending = 1")
+        cursor.execute("SELECT COUNT(*) as cnt FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND is_fee_pending = 1")
         total_pending = cursor.fetchone()["cnt"]
 
     return jsonify({
@@ -2780,9 +3095,9 @@ def get_exam_months():
             cursor.execute("""
                 SELECT s.month_code, s.month_name, s.exam_start_date, s.exam_end_date,
                        s.is_visible_to_staff, s.is_active,
-                       (SELECT COUNT(*) FROM exam_students WHERE month_code = s.month_code) as total_students,
-                       (SELECT COUNT(*) FROM exam_students WHERE month_code = s.month_code AND call_status = 'CONFIRMED') as confirmed_count,
-                       (SELECT COUNT(*) FROM exam_students WHERE month_code = s.month_code AND call_status = 'NOT_CALLED') as not_called_count
+                       (SELECT COUNT(*) FROM exam_students WHERE month_code = s.month_code AND COALESCE(approval_status, 'APPROVED') = 'APPROVED') as total_students,
+                       (SELECT COUNT(*) FROM exam_students WHERE month_code = s.month_code AND COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND call_status = 'CONFIRMED') as confirmed_count,
+                       (SELECT COUNT(*) FROM exam_students WHERE month_code = s.month_code AND COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND call_status = 'NOT_CALLED') as not_called_count
                 FROM exam_month_settings s
                 ORDER BY s.month_code DESC
             """)
@@ -2819,7 +3134,7 @@ def get_exam_months():
                 })
 
             def_s, def_e = default_exam_range_for_month(current_code)
-            cursor.execute("SELECT COUNT(*) as cnt FROM exam_students WHERE month_code = ?", (current_code,))
+            cursor.execute("SELECT COUNT(*) as cnt FROM exam_students WHERE month_code = ? AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (current_code,))
             total = cursor.fetchone()["cnt"]
             return jsonify({
                 "success": True,
@@ -2939,7 +3254,7 @@ def get_exam_students():
                    CASE WHEN l.photo IS NOT NULL AND l.photo != '' THEN 1 ELSE 0 END as lead_has_photo
             FROM exam_students es
             LEFT JOIN leads l ON es.student_id = l.id
-            WHERE es.month_code = ?
+            WHERE es.month_code = ? AND COALESCE(es.approval_status, 'APPROVED') = 'APPROVED'
         """
         params = [requested_month]
 
@@ -2983,7 +3298,7 @@ def get_exam_students():
                 SUM(CASE WHEN call_status = 'CALL_BACK' THEN 1 ELSE 0 END) as call_back,
                 SUM(CASE WHEN call_status = 'FEE_ISSUE' THEN 1 ELSE 0 END) as fee_issue
             FROM exam_students
-            WHERE month_code = ?
+            WHERE month_code = ? AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'
         """, (requested_month,))
         stats_row = cursor.fetchone()
         stats = {
@@ -3308,6 +3623,654 @@ def import_exam_students():
         return jsonify({"success": True, "message": f"Successfully imported {imported_count} exam students for {month_name}!"})
     except Exception as e:
         return jsonify({"error": f"Import failed: {str(e)}"}), 500
+
+
+@app.route("/api/staff/exams/request", methods=["POST"])
+@login_required
+def staff_request_exam_student():
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
+    data = request.json or {}
+    curr_code, curr_name = get_current_exam_month()
+    month_code = (data.get("month_code") or curr_code).strip()
+    month_name = (data.get("month_name") or format_exam_month_name(month_code, curr_name)).strip()
+    student_name = (data.get("student_name") or "").strip()
+    father_name = (data.get("father_name") or "").strip()
+    phone = (data.get("phone") or "").strip()
+    course = (data.get("course") or "").strip()
+    learner_code = (data.get("learner_code") or "").strip()
+    remarks = (data.get("remarks") or "").strip()
+    if not student_name or not phone:
+        return jsonify({"error": "Student Name and Phone Number are required."}), 400
+
+    is_admin = is_real_manager_session()
+    user_id = session.get("user_id")
+    user_name = session.get("name") or session.get("username") or "Staff"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    app_status = "APPROVED" if is_admin else "PENDING"
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        ensure_exam_month_row(cursor, month_code, month_name)
+        s_dt, e_dt, comb_dt, err = resolve_exam_dates(
+            data.get("exam_start_date"), data.get("exam_end_date"), data.get("exam_date", ""),
+            cursor=cursor, month_code=month_code
+        )
+        if err:
+            return jsonify({"error": err}), 400
+        cursor.execute("""
+            INSERT INTO exam_students (
+                month_code, month_name, student_name, father_name, phone, course, learner_code,
+                exam_date, exam_start_date, exam_end_date, remarks,
+                approval_status, created_by, created_by_name, approved_by, approved_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            month_code, month_name, student_name, father_name, phone, course, learner_code,
+            comb_dt, s_dt, e_dt, remarks,
+            app_status, user_id, user_name, user_name if is_admin else "", now_str if is_admin else ""
+        ))
+        conn.commit()
+    bump_sync_version()
+    msg = f"Student '{student_name}' added to exam list!" if is_admin else f"Exam request for '{student_name}' submitted! Waiting for Admin approval."
+    return jsonify({"success": True, "pending_approval": not is_admin, "message": msg})
+
+
+# -------------------------------------------------------------
+# CERTIFICATES TRACKING & HANDOVER SYSTEM APIS
+# -------------------------------------------------------------
+def _link_lead_for_cert(cursor, learner_code, student_name, father_name, explicit_student_id=None):
+    if explicit_student_id:
+        cursor.execute("SELECT id, phone FROM leads WHERE id = ?", (explicit_student_id,))
+        row = cursor.fetchone()
+        if row:
+            return row["id"], row["phone"] or ""
+    lc = (learner_code or "").strip()
+    if lc:
+        cursor.execute("SELECT id, phone FROM leads WHERE LOWER(TRIM(COALESCE(learner_code, ''))) = LOWER(?) LIMIT 1", (lc,))
+        row = cursor.fetchone()
+        if row:
+            return row["id"], row["phone"] or ""
+    sn = (student_name or "").strip()
+    fn = (father_name or "").strip()
+    if sn and fn:
+        cursor.execute("SELECT id, phone FROM leads WHERE LOWER(TRIM(name)) = LOWER(?) AND LOWER(TRIM(COALESCE(father_name, ''))) = LOWER(?) LIMIT 1", (sn, fn))
+        row = cursor.fetchone()
+        if row:
+            return row["id"], row["phone"] or ""
+    return None, ""
+
+
+@app.route("/api/certificates", methods=["GET"])
+@login_required
+def get_certificates():
+    status_filter = request.args.get("status", "ALL").strip().upper()
+    search = request.args.get("search", "").strip()
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        query = """
+            SELECT c.*,
+                   COALESCE(NULLIF(c.phone, ''), l.phone, '') as resolved_phone,
+                   l.photo as photo,
+                   l.updated_at as lead_updated_at
+            FROM certificates c
+            LEFT JOIN leads l ON c.student_id = l.id
+            WHERE COALESCE(c.approval_status, 'APPROVED') = 'APPROVED'
+        """
+        params = []
+        if status_filter in ("ARRIVED", "COLLECTED"):
+            query += " AND c.status = ?"
+            params.append(status_filter)
+
+        if search:
+            query += """ AND (
+                c.student_name LIKE ? OR c.father_name LIKE ? OR c.learner_code LIKE ? OR
+                c.course LIKE ? OR c.course_name LIKE ? OR c.admission_batch LIKE ? OR
+                c.phone LIKE ? OR l.phone LIKE ? OR c.collected_by_name LIKE ? OR c.collected_by_phone LIKE ?
+            )"""
+            w = f"%{search}%"
+            params.extend([w] * 10)
+
+        query += " ORDER BY CASE c.status WHEN 'ARRIVED' THEN 0 ELSE 1 END, c.id DESC"
+        cursor.execute(query, params)
+        rows = []
+        for r in cursor.fetchall():
+            d = dict(r)
+            d["phone"] = d.pop("resolved_phone", "") or d.get("phone", "")
+            lead_upd = d.pop("lead_updated_at", "")
+            raw_photo = d.pop("photo", "") or ""
+            d["has_photo"] = bool(raw_photo and d.get("student_id"))
+            d["photo_url"] = f"/api/student-photo/{d['student_id']}?v={quote(str(lead_upd or ''))}" if d["has_photo"] else ""
+            rows.append(d)
+
+        cursor.execute("""
+            SELECT COUNT(*) as total,
+                   SUM(CASE WHEN status = 'ARRIVED' THEN 1 ELSE 0 END) as arrived_count,
+                   SUM(CASE WHEN status = 'COLLECTED' THEN 1 ELSE 0 END) as collected_count,
+                   COALESCE(SUM(CASE WHEN status = 'ARRIVED' THEN total_certificates ELSE 0 END), 0) as pending_cert_docs
+            FROM certificates
+            WHERE COALESCE(approval_status, 'APPROVED') = 'APPROVED'
+        """)
+        st = cursor.fetchone()
+        stats = {
+            "total": st["total"] or 0,
+            "arrived": st["arrived_count"] or 0,
+            "collected": st["collected_count"] or 0,
+            "pending_cert_docs": st["pending_cert_docs"] or 0
+        }
+
+    return jsonify({"success": True, "stats": stats, "certificates": rows})
+
+
+@app.route("/api/certificates/add", methods=["POST"])
+@login_required
+def add_certificate():
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
+
+    data = request.json or {}
+    learner_code = (data.get("learner_code") or "").strip()
+    student_name = (data.get("student_name") or "").strip()
+    father_name = (data.get("father_name") or "").strip()
+    phone = (data.get("phone") or "").strip()
+    course = (data.get("course") or "").strip()
+    course_name = (data.get("course_name") or "").strip()
+    admission_batch = (data.get("admission_batch") or "").strip()
+    remarks = (data.get("remarks") or "").strip()
+    explicit_student_id = data.get("student_id")
+    try:
+        total_certs = max(1, int(data.get("total_certificates") or 1))
+    except (ValueError, TypeError):
+        total_certs = 1
+
+    if not student_name:
+        return jsonify({"error": "Student Name is required."}), 400
+
+    is_admin = is_real_manager_session()
+    user_id = session.get("user_id")
+    user_name = session.get("name") or session.get("username") or "Staff"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    app_status = "APPROVED" if is_admin else "PENDING"
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        linked_id, linked_phone = _link_lead_for_cert(cursor, learner_code, student_name, father_name, explicit_student_id)
+        final_phone = phone or linked_phone
+
+        cursor.execute("""
+            INSERT INTO certificates (
+                student_id, learner_code, student_name, father_name, phone,
+                course, course_name, total_certificates, admission_batch, sheet_source,
+                status, remarks, approval_status, created_by, created_by_name, approved_by, approved_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'Manual', 'ARRIVED', ?, ?, ?, ?, ?, ?, ?)
+        """, (
+            linked_id, learner_code, student_name, father_name, final_phone,
+            course, course_name, total_certs, admission_batch, remarks,
+            app_status, user_id, user_name, user_name if is_admin else "", now_str if is_admin else "", now_str
+        ))
+        cert_id = cursor.lastrowid
+        conn.commit()
+    bump_sync_version()
+    msg = (
+        f"Certificate added for '{student_name}'!"
+        if is_admin
+        else f"Certificate for '{student_name}' submitted! It will show in the record list after Admin approves it."
+    )
+    return jsonify({"success": True, "id": cert_id, "pending_approval": not is_admin, "message": msg})
+
+
+@app.route("/api/certificates/<int:cert_id>/collect", methods=["POST"])
+@login_required
+def collect_certificate(cert_id):
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
+
+    data = request.json or {}
+    collector_name = (data.get("collected_by_name") or "").strip()
+    collector_phone = (data.get("collected_by_phone") or "").strip()
+    collected_date = (data.get("collected_date") or date.today().isoformat()).strip()
+    remarks = (data.get("remarks") or "").strip()
+
+    if not collector_name:
+        return jsonify({"error": "Collector Name (who came to pick up the certificate) is required."}), 400
+    digits_only = "".join(c for c in collector_phone if c.isdigit())
+    if len(digits_only) < 10:
+        return jsonify({"error": "Please enter a valid 10-digit Phone Number of the collector."}), 400
+
+    staff_name = session.get("name") or session.get("username") or "Staff"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, student_name, approval_status FROM certificates WHERE id = ?", (cert_id,))
+        row = cursor.fetchone()
+        if not row:
+            return jsonify({"error": "Certificate record not found."}), 404
+        if (row["approval_status"] or "APPROVED") != "APPROVED":
+            return jsonify({"error": "This certificate is pending Admin approval before handover can be logged."}), 400
+
+        cursor.execute("""
+            UPDATE certificates
+            SET status = 'COLLECTED',
+                collected_by_name = ?,
+                collected_by_phone = ?,
+                collected_date = ?,
+                handed_over_by = ?,
+                remarks = CASE WHEN ? != '' THEN ? ELSE remarks END,
+                updated_at = ?
+            WHERE id = ?
+        """, (collector_name, collector_phone, collected_date, staff_name, remarks, remarks, now_str, cert_id))
+        conn.commit()
+    bump_sync_version()
+    return jsonify({"success": True, "message": f"Certificate handover saved for '{row['student_name']}' (Collected by {collector_name})!"})
+
+
+@app.route("/api/certificates/<int:cert_id>/reset-status", methods=["POST"])
+@manager_required
+def reset_certificate_status(cert_id):
+    if not is_real_manager_session():
+        return jsonify({"error": "Only Admin can reset certificate handover status."}), 403
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            UPDATE certificates
+            SET status = 'ARRIVED',
+                collected_by_name = '',
+                collected_by_phone = '',
+                collected_date = '',
+                handed_over_by = '',
+                updated_at = ?
+            WHERE id = ?
+        """, (now_str, cert_id))
+        conn.commit()
+    bump_sync_version()
+    return jsonify({"success": True, "message": "Certificate status reset to Arrived (Pending Collection)."})
+
+
+@app.route("/api/certificates/<int:cert_id>/update", methods=["POST", "PUT"])
+@manager_required
+def update_certificate(cert_id):
+    if not is_real_manager_session():
+        return jsonify({"error": "Only Admin can edit certificate records."}), 403
+    data = request.json or {}
+    student_name = (data.get("student_name") or "").strip()
+    if not student_name:
+        return jsonify({"error": "Student Name is required."}), 400
+    try:
+        total_certs = max(1, int(data.get("total_certificates") or 1))
+    except (ValueError, TypeError):
+        total_certs = 1
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    learner_code = (data.get("learner_code") or "").strip()
+    father_name = (data.get("father_name") or "").strip()
+    phone = (data.get("phone") or "").strip()
+    course = (data.get("course") or "").strip()
+    course_name = (data.get("course_name") or "").strip()
+    admission_batch = (data.get("admission_batch") or "").strip()
+    remarks = (data.get("remarks") or "").strip()
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        linked_id, linked_phone = _link_lead_for_cert(cursor, learner_code, student_name, father_name)
+        cursor.execute("""
+            UPDATE certificates
+            SET student_id = COALESCE(?, student_id),
+                learner_code = ?,
+                student_name = ?,
+                father_name = ?,
+                phone = ?,
+                course = ?,
+                course_name = ?,
+                total_certificates = ?,
+                admission_batch = ?,
+                remarks = ?,
+                updated_at = ?
+            WHERE id = ?
+        """, (
+            linked_id, learner_code, student_name, father_name, phone or linked_phone,
+            course, course_name, total_certs, admission_batch, remarks, now_str, cert_id
+        ))
+        conn.commit()
+    bump_sync_version()
+    return jsonify({"success": True, "message": f"Certificate updated for '{student_name}'!"})
+
+
+def _delete_certificates_by_ids(cursor, raw_ids, deleted_by=""):
+    ids = _clean_int_ids(raw_ids)
+    if not ids:
+        return 0
+    total = 0
+    for i in range(0, len(ids), 400):
+        batch = ids[i:i + 400]
+        ph = ",".join("?" for _ in batch)
+        cursor.execute(f"SELECT id, student_name, phone, learner_code, course_name, course FROM certificates WHERE id IN ({ph})", batch)
+        rows = cursor.fetchall()
+        if not rows:
+            continue
+        block_rows = [
+            {
+                "id": -r["id"],
+                "record_type": "certificate",
+                "name": r["student_name"] or "",
+                "phone": r["phone"] or "",
+                "alt_phone": "",
+                "learner_code": r["learner_code"] or "",
+                "course": r["course_name"] or r["course"] or ""
+            }
+            for r in rows
+        ]
+        add_to_deleted_blocklist(cursor, block_rows, deleted_by=deleted_by)
+        f_ids = [r["id"] for r in rows]
+        f_ph = ",".join("?" for _ in f_ids)
+        cursor.execute(f"DELETE FROM certificates WHERE id IN ({f_ph})", f_ids)
+        total += len(f_ids)
+    return total
+
+
+@app.route("/api/certificates/<int:cert_id>", methods=["DELETE"])
+@manager_required
+def delete_certificate(cert_id):
+    if not is_real_manager_session():
+        return jsonify({"error": "Only Admin can delete certificate records."}), 403
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cnt = _delete_certificates_by_ids(cursor, [cert_id], deleted_by=session.get("username") or "admin")
+        if cnt == 0:
+            return jsonify({"error": "Certificate record not found."}), 404
+        conn.commit()
+    bump_sync_version()
+    return jsonify({"success": True, "message": "Certificate deleted permanently (blocked from re-import)."})
+
+
+@app.route("/api/certificates/bulk-delete", methods=["POST"])
+@manager_required
+def bulk_delete_certificates():
+    if not is_real_manager_session():
+        return jsonify({"error": "Only Admin can delete certificate records."}), 403
+    ids = (request.json or {}).get("ids") or []
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cnt = _delete_certificates_by_ids(cursor, ids, deleted_by=session.get("username") or "admin")
+        if cnt == 0:
+            return jsonify({"error": "No certificate records selected."}), 400
+        conn.commit()
+    bump_sync_version()
+    return jsonify({"success": True, "deleted_count": cnt, "message": f"{cnt} certificate record(s) deleted permanently!"})
+
+
+@app.route("/api/manager/certificates/import", methods=["POST"])
+@manager_required
+def import_certificates():
+    if not is_real_manager_session():
+        return jsonify({"error": "Only Admin can bulk import certificate files."}), 403
+    if "file" not in request.files:
+        return jsonify({"error": "Please select an Excel (.xlsx) or CSV file."}), 400
+    f = request.files["file"]
+    if not f or not f.filename:
+        return jsonify({"error": "No file selected."}), 400
+
+    try:
+        sheets = parse_spreadsheet_sheets(f, f.filename, read_all_sheets=True)
+        imported = 0
+        skipped_dup = 0
+        skipped_deleted = 0
+
+        with get_db() as conn:
+            cursor = conn.cursor()
+            for sheet_name, rows in sheets:
+                if not rows or len(rows) < 2:
+                    continue
+                header = [clean_col(h) for h in rows[0]]
+                code_i = next((i for i, h in enumerate(header) if h in ["learnercode", "rollno", "code", "studentcode"]), 1 if len(header) > 1 else -1)
+                name_i = next((i for i, h in enumerate(header) if h in ["studentname", "name", "learnername"]), 2 if len(header) > 2 else -1)
+                father_i = next((i for i, h in enumerate(header) if h in ["fathername", "father", "fathersname"]), 3 if len(header) > 3 else -1)
+                course_i = next((i for i, h in enumerate(header) if h in ["course", "program"]), 4 if len(header) > 4 else -1)
+                cname_i = next((i for i, h in enumerate(header) if h in ["coursename", "certificate", "certificates", "certificatename"]), 5 if len(header) > 5 else -1)
+                cnt_i = next((i for i, h in enumerate(header) if "total" in h or "pending" in h or "qty" in h), 6 if len(header) > 6 else -1)
+                batch_i = next((i for i, h in enumerate(header) if "batch" in h or "admission" in h), 7 if len(header) > 7 else -1)
+
+                for r in rows[1:]:
+                    if not r or not any(r):
+                        continue
+                    lcode = (r[code_i] if 0 <= code_i < len(r) else "").strip()
+                    sname = (r[name_i] if 0 <= name_i < len(r) else "").strip()
+                    if not sname:
+                        continue
+                    fname = (r[father_i] if 0 <= father_i < len(r) else "").strip()
+                    course = (r[course_i] if 0 <= course_i < len(r) else "").strip()
+                    cname = (r[cname_i] if 0 <= cname_i < len(r) else "").strip()
+                    raw_cnt = (r[cnt_i] if 0 <= cnt_i < len(r) else "1").strip()
+                    try:
+                        total_c = max(1, int(float(raw_cnt))) if raw_cnt else 1
+                    except Exception:
+                        total_c = 1
+                    adm_batch = (r[batch_i] if 0 <= batch_i < len(r) else "").strip()
+                    col_by = (r[8] if len(r) > 8 else "").strip()
+                    col_dt = (r[9] if len(r) > 9 else "").strip()
+
+                    linked_id, linked_phone = _link_lead_for_cert(cursor, lcode, sname, fname)
+                    if is_record_in_blocklist(cursor, name=sname, phone=linked_phone, learner_code=lcode, course=cname or course, record_type="certificate"):
+                        skipped_deleted += 1
+                        continue
+
+                    # Avoid duplicate insert for same learner_code + course_name + admission_batch
+                    cursor.execute("""
+                        SELECT id FROM certificates
+                        WHERE LOWER(TRIM(COALESCE(learner_code, ''))) = LOWER(?)
+                          AND LOWER(TRIM(student_name)) = LOWER(?)
+                          AND LOWER(TRIM(COALESCE(course_name, ''))) = LOWER(?)
+                          AND LOWER(TRIM(COALESCE(admission_batch, ''))) = LOWER(?)
+                        LIMIT 1
+                    """, (lcode, sname, cname, adm_batch))
+                    if cursor.fetchone():
+                        skipped_dup += 1
+                        continue
+
+                    status_val = "COLLECTED" if (col_by or col_dt) else "ARRIVED"
+                    cursor.execute("""
+                        INSERT INTO certificates (
+                            student_id, learner_code, student_name, father_name, phone,
+                            course, course_name, total_certificates, admission_batch, sheet_source,
+                            status, collected_by_name, collected_date, approval_status, approved_by, created_by_name
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'APPROVED', ?, 'Admin')
+                    """, (
+                        linked_id, lcode, sname, fname, linked_phone,
+                        course, cname, total_c, adm_batch, sheet_name,
+                        status_val, col_by, col_dt, session.get("name") or "Admin"
+                    ))
+                    imported += 1
+            conn.commit()
+        bump_sync_version()
+        return jsonify({
+            "success": True,
+            "count": imported,
+            "duplicates_skipped": skipped_dup,
+            "deleted_blocked": skipped_deleted,
+            "message": f"Imported {imported} certificate record(s)! ({skipped_dup} duplicates, {skipped_deleted} previously deleted skipped)."
+        })
+    except Exception as e:
+        return jsonify({"error": f"Certificate import failed: {str(e)}"}), 500
+
+
+# -------------------------------------------------------------
+# UNIVERSAL ADMIN APPROVAL QUEUE & STAFF SUBMISSIONS APIS
+# -------------------------------------------------------------
+@app.route("/api/manager/approvals", methods=["GET"])
+@manager_required
+def get_pending_approvals():
+    if not is_real_manager_session():
+        return jsonify({"error": "Only Admin can access Pending Approvals."}), 403
+
+    items = []
+    with get_db() as conn:
+        cursor = conn.cursor()
+
+        # 1. Pending Student Records & Enquiries
+        cursor.execute("""
+            SELECT id, record_type, name, father_name, phone, alt_phone, course, batch, city, source, notes,
+                   photo, updated_at, created_by_name, created_at
+            FROM leads
+            WHERE approval_status = 'PENDING' AND (is_deleted = 0 OR is_deleted IS NULL)
+            ORDER BY id DESC
+        """)
+        for r in cursor.fetchall():
+            d = attach_photo_meta(dict(r))
+            is_enq = (d.get("record_type") == "enquiry")
+            items.append({
+                "item_type": "enquiry" if is_enq else "lead",
+                "type_label": "Enquiry" if is_enq else "Student Record",
+                "id": d["id"],
+                "title": d["name"],
+                "subtitle": f"Father: {d.get('father_name') or '--'} | Phone: {d.get('phone') or '--'}",
+                "details": " • ".join(x for x in [d.get("course"), d.get("batch"), d.get("city"), d.get("notes")] if x),
+                "created_by_name": d.get("created_by_name") or "Staff",
+                "created_at": d.get("created_at") or "",
+                "has_photo": d.get("has_photo", False),
+                "photo_url": d.get("photo_url", "")
+            })
+
+        # 2. Pending Certificates
+        cursor.execute("""
+            SELECT id, learner_code, student_name, father_name, phone, course, course_name,
+                   total_certificates, admission_batch, created_by_name, created_at
+            FROM certificates
+            WHERE approval_status = 'PENDING'
+            ORDER BY id DESC
+        """)
+        for r in cursor.fetchall():
+            d = dict(r)
+            items.append({
+                "item_type": "certificate",
+                "type_label": "Certificate",
+                "id": d["id"],
+                "title": d["student_name"],
+                "subtitle": f"Father: {d.get('father_name') or '--'} | Code: {d.get('learner_code') or '--'}",
+                "details": f"{d.get('course') or ''} ({d.get('course_name') or ''}) • {d.get('total_certificates') or 1} Cert(s) • Batch: {d.get('admission_batch') or '--'}",
+                "created_by_name": d.get("created_by_name") or "Staff",
+                "created_at": d.get("created_at") or "",
+                "has_photo": False,
+                "photo_url": ""
+            })
+
+        # 3. Pending Exam Students
+        cursor.execute("""
+            SELECT id, month_name, student_name, father_name, phone, course, learner_code,
+                   exam_start_date, exam_end_date, created_by_name, created_at
+            FROM exam_students
+            WHERE approval_status = 'PENDING'
+            ORDER BY id DESC
+        """)
+        for r in cursor.fetchall():
+            d = dict(r)
+            items.append({
+                "item_type": "exam",
+                "type_label": "Exam Student",
+                "id": d["id"],
+                "title": d["student_name"],
+                "subtitle": f"Father: {d.get('father_name') or '--'} | Phone: {d.get('phone') or '--'}",
+                "details": f"{d.get('month_name') or ''} • {d.get('course') or ''} • {d.get('exam_start_date') or ''} to {d.get('exam_end_date') or ''}",
+                "created_by_name": d.get("created_by_name") or "Staff",
+                "created_at": d.get("created_at") or "",
+                "has_photo": False,
+                "photo_url": ""
+            })
+
+    return jsonify({"success": True, "total": len(items), "approvals": items})
+
+
+@app.route("/api/manager/approvals/action", methods=["POST"])
+@manager_required
+def action_pending_approvals():
+    if not is_real_manager_session():
+        return jsonify({"error": "Only Admin can approve or reject submitted records."}), 403
+
+    data = request.json or {}
+    action = (data.get("action") or "").strip().lower()
+    items = data.get("items") or []
+    if action not in ("approve", "reject"):
+        return jsonify({"error": "Action must be 'approve' or 'reject'."}), 400
+    if not items:
+        return jsonify({"error": "No pending items selected."}), 400
+
+    admin_name = session.get("name") or session.get("username") or "Admin"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    processed = 0
+
+    table_map = {
+        "lead": "leads",
+        "enquiry": "leads",
+        "certificate": "certificates",
+        "exam": "exam_students"
+    }
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        for it in items:
+            itype = (it.get("item_type") or "").strip().lower()
+            tbl = table_map.get(itype)
+            if not tbl:
+                continue
+            try:
+                rec_id = int(it.get("id"))
+            except (ValueError, TypeError):
+                continue
+            if action == "approve":
+                cursor.execute(
+                    f"UPDATE {tbl} SET approval_status = 'APPROVED', approved_by = ?, approved_at = ? WHERE id = ? AND approval_status = 'PENDING'",
+                    (admin_name, now_str, rec_id)
+                )
+            else:
+                cursor.execute(f"DELETE FROM {tbl} WHERE id = ? AND approval_status = 'PENDING'", (rec_id,))
+            processed += cursor.rowcount
+        conn.commit()
+
+    bump_sync_version()
+    verb = "approved & published" if action == "approve" else "rejected & removed"
+    return jsonify({"success": True, "processed": processed, "message": f"{processed} item(s) {verb}!"})
+
+
+@app.route("/api/staff/my-submissions", methods=["GET"])
+@login_required
+def get_staff_my_submissions():
+    user_id = session.get("user_id")
+    items = []
+    with get_db() as conn:
+        cursor = conn.cursor()
+        for r in cursor.execute(
+            "SELECT id, record_type, name, phone, course, created_at FROM leads WHERE created_by = ? AND approval_status = 'PENDING' AND (is_deleted = 0 OR is_deleted IS NULL) ORDER BY id DESC",
+            (user_id,)
+        ):
+            d = dict(r)
+            items.append({
+                "type_label": "Enquiry" if d["record_type"] == "enquiry" else "Student Record",
+                "title": d["name"],
+                "details": f"{d.get('phone') or ''} • {d.get('course') or ''}",
+                "created_at": d.get("created_at") or ""
+            })
+        for r in cursor.execute(
+            "SELECT id, student_name, learner_code, course_name, created_at FROM certificates WHERE created_by = ? AND approval_status = 'PENDING' ORDER BY id DESC",
+            (user_id,)
+        ):
+            d = dict(r)
+            items.append({
+                "type_label": "Certificate",
+                "title": d["student_name"],
+                "details": f"{d.get('learner_code') or ''} • {d.get('course_name') or ''}",
+                "created_at": d.get("created_at") or ""
+            })
+        for r in cursor.execute(
+            "SELECT id, student_name, phone, course, month_name, created_at FROM exam_students WHERE created_by = ? AND approval_status = 'PENDING' ORDER BY id DESC",
+            (user_id,)
+        ):
+            d = dict(r)
+            items.append({
+                "type_label": "Exam Student",
+                "title": d["student_name"],
+                "details": f"{d.get('month_name') or ''} • {d.get('course') or ''}",
+                "created_at": d.get("created_at") or ""
+            })
+    return jsonify({"success": True, "total": len(items), "submissions": items})
 
 
 if __name__ == "__main__":
