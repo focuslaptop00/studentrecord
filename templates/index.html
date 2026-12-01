@@ -366,9 +366,21 @@
             <span id="mBadgeExams" class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-extrabold border border-indigo-200">0</span>
           </button>
 
+          <button onclick="setManagerTab('certificates')" id="mTabBtn-certificates" class="m-tab px-4 py-2.5 rounded-xl text-xs font-bold transition text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center gap-2">
+            <i data-lucide="file-badge" class="w-4 h-4 text-sky-500"></i>
+            <span>Certificates</span>
+            <span id="mBadgeCertificates" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[11px] font-extrabold border border-sky-200">0</span>
+          </button>
+
           <button onclick="setManagerTab('staff')" id="mTabBtn-staff" class="m-tab px-4 py-2.5 rounded-xl text-xs font-bold transition text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center gap-2">
             <i data-lucide="bar-chart-2" class="w-4 h-4 text-slate-500"></i>
             <span>Staff Activity</span>
+          </button>
+
+          <button onclick="setManagerTab('approvals')" id="mTabBtn-approvals" class="m-tab px-4 py-2.5 rounded-xl text-xs font-bold transition text-slate-700 bg-slate-50 hover:bg-slate-100 border border-slate-200 flex items-center gap-2">
+            <i data-lucide="shield-check" class="w-4 h-4 text-amber-500"></i>
+            <span>Pending Approvals</span>
+            <span id="mBadgeApprovals" class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-extrabold border border-amber-200">0</span>
           </button>
         </div>
 
@@ -918,14 +930,179 @@
         </div>
       </div>
 
+      <!-- PANEL 6: STUDENT CERTIFICATES & HANDOVER TRACKING -->
+      <div id="mCertificatesPanel" class="hidden space-y-4">
+        <div class="bg-white p-4 sm:p-5 rounded-3xl shadow-xs border border-slate-200/90 space-y-4">
+          <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div class="flex items-center gap-3">
+              <span class="p-2.5 rounded-2xl bg-sky-50 text-sky-600">
+                <i data-lucide="file-badge" class="w-6 h-6"></i>
+              </span>
+              <div>
+                <h3 class="text-sm font-black text-slate-900 tracking-tight">Student Certificates &amp; Handover Register</h3>
+                <p class="text-xs text-slate-500 font-medium">Track arrived certificates and record who picked up the certificate (Name, Phone &amp; Date).</p>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="openAddCertificateModal()" class="flex items-center gap-1.5 px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shadow-xs transition">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>+ Add Certificate</span>
+              </button>
+              <button type="button" onclick="openModal('importCertificatesModal')" class="flex items-center gap-1.5 px-3 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl text-xs font-bold shadow-xs transition">
+                <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                <span>Import Excel/CSV</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+            <div class="bg-slate-50 px-3 py-2.5 rounded-xl border border-slate-200 text-center">
+              <div class="text-[10px] font-bold text-slate-400 uppercase">Total Certificates</div>
+              <div class="text-lg font-black text-slate-800 mt-0.5" id="mCertStatTotal">0</div>
+            </div>
+            <div class="bg-amber-50 px-3 py-2.5 rounded-xl border border-amber-100 text-center">
+              <div class="text-[10px] font-bold text-amber-700 uppercase">Ready to Collect</div>
+              <div class="text-lg font-black text-amber-700 mt-0.5" id="mCertStatArrived">0</div>
+            </div>
+            <div class="bg-emerald-50 px-3 py-2.5 rounded-xl border border-emerald-100 text-center">
+              <div class="text-[10px] font-bold text-emerald-700 uppercase">Collected</div>
+              <div class="text-lg font-black text-emerald-700 mt-0.5" id="mCertStatCollected">0</div>
+            </div>
+            <div class="bg-sky-50 px-3 py-2.5 rounded-xl border border-sky-100 text-center">
+              <div class="text-[10px] font-bold text-sky-700 uppercase">Pending Cert Docs</div>
+              <div class="text-lg font-black text-sky-700 mt-0.5" id="mCertStatDocs">0</div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="setCertFilter('ALL')" id="mCertFilterBtn-ALL" class="m-cert-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-sky-600 text-white shadow-xs">All</button>
+              <button onclick="setCertFilter('ARRIVED')" id="mCertFilterBtn-ARRIVED" class="m-cert-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 transition">Ready to Collect</button>
+              <button onclick="setCertFilter('COLLECTED')" id="mCertFilterBtn-COLLECTED" class="m-cert-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition">Collected / Handed Over</button>
+            </div>
+            <div class="relative w-full sm:w-80">
+              <input type="text" id="mCertSearchInput" oninput="debounceCertSearch()" placeholder="Search learner code, student, father, phone, course..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition" />
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            </div>
+          </div>
+
+          <div id="mCertsBulkBar" class="hidden px-4 py-2.5 rounded-2xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2.5">
+              <span class="font-extrabold text-rose-800 flex items-center gap-1.5">
+                <i data-lucide="check-square" class="w-4 h-4"></i>
+                <span id="mCertsSelectedCount">0 selected</span>
+              </span>
+              <button type="button" onclick="clearBulkSelection('certs')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-semibold border border-slate-200 transition">Clear</button>
+            </div>
+            <button type="button" onclick="bulkDeleteCertificates()" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs transition flex items-center gap-1.5">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              <span>Delete Selected</span>
+            </button>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-100 rounded-2xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100">
+                  <th class="py-3 pl-4 pr-2 w-10">
+                    <input type="checkbox" id="mCertSelectAll" onchange="toggleSelectAllPage('certs', this.checked)" class="w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer" title="Select all shown" />
+                  </th>
+                  <th class="py-3 px-3">Learner Code &amp; Batch</th>
+                  <th class="py-3 px-3">Student &amp; Father</th>
+                  <th class="py-3 px-3">Course &amp; Certificate</th>
+                  <th class="py-3 px-3">Status</th>
+                  <th class="py-3 px-3">Collected By / Phone / Date</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="mCertTableBody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+            </table>
+          </div>
+          <div id="mCertEmptyState" class="hidden text-center py-12">
+            <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-500 flex items-center justify-center mx-auto mb-3">
+              <i data-lucide="file-badge" class="w-6 h-6"></i>
+            </div>
+            <h4 class="text-sm font-bold text-slate-700">No certificate records found</h4>
+          </div>
+        </div>
+      </div>
+
+      <!-- PANEL 7: UNIVERSAL PENDING APPROVALS QUEUE (ADMIN) -->
+      <div id="mApprovalsPanel" class="hidden space-y-4">
+        <div class="bg-white p-4 sm:p-5 rounded-3xl shadow-xs border border-slate-200/90 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div class="flex items-center gap-3">
+              <span class="p-2.5 rounded-2xl bg-amber-50 text-amber-600">
+                <i data-lucide="shield-check" class="w-6 h-6"></i>
+              </span>
+              <div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <h3 class="text-sm font-black text-slate-900 tracking-tight">Pending Staff Approvals</h3>
+                  <span id="mApprovalsCountChip" class="px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold border border-amber-200">0 pending</span>
+                </div>
+                <p class="text-xs text-slate-500 font-medium">Records submitted by Staff remain hidden from published lists until approved by Admin.</p>
+              </div>
+            </div>
+            <button type="button" onclick="loadPendingApprovals()" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold transition self-start sm:self-auto">
+              <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+              <span>Refresh</span>
+            </button>
+          </div>
+
+          <div id="mApprovalsBulkBar" class="hidden px-4 py-2.5 rounded-2xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div class="flex items-center gap-2.5">
+              <span class="font-extrabold text-amber-900 flex items-center gap-1.5">
+                <i data-lucide="check-square" class="w-4 h-4"></i>
+                <span id="mApprovalsSelectedCount">0 selected</span>
+              </span>
+              <button type="button" onclick="clearBulkSelection('approvals')" class="px-2.5 py-1 rounded-lg bg-white hover:bg-slate-100 text-slate-700 font-semibold border border-slate-200 transition">Clear</button>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button type="button" onclick="bulkActionApprovals('approve')" class="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-xs transition flex items-center gap-1.5">
+                <i data-lucide="check" class="w-3.5 h-3.5"></i>
+                <span>Approve &amp; Publish Selected</span>
+              </button>
+              <button type="button" onclick="bulkActionApprovals('reject')" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold shadow-xs transition flex items-center gap-1.5">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+                <span>Reject Selected</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-100 rounded-2xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100">
+                  <th class="py-3 pl-4 pr-2 w-10">
+                    <input type="checkbox" id="mApprovalsSelectAll" onchange="toggleSelectAllPage('approvals', this.checked)" class="w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer" title="Select all pending" />
+                  </th>
+                  <th class="py-3 px-3">Category</th>
+                  <th class="py-3 px-3">Student / Record</th>
+                  <th class="py-3 px-3">Details</th>
+                  <th class="py-3 px-3">Submitted By</th>
+                  <th class="py-3 px-4 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="mApprovalsTableBody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+            </table>
+          </div>
+          <div id="mApprovalsEmptyState" class="hidden text-center py-12">
+            <div class="w-12 h-12 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center mx-auto mb-3">
+              <i data-lucide="check-circle-2" class="w-6 h-6"></i>
+            </div>
+            <h4 class="text-sm font-bold text-slate-700">All caught up! No pending staff requests</h4>
+          </div>
+        </div>
+      </div>
+
     </div>
 
 
     <!-- 2. CALLING STAFF SECTION -->
     <div id="staffSection" class="hidden space-y-4">
 
-      <!-- Staff Top Navigation Bar (4 Core Calling & Directory Options) -->
-      <div class="bg-white p-3 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <!-- Staff Top Navigation Bar -->
+      <div class="bg-white p-3 rounded-2xl border border-slate-200/90 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
           <button onclick="setStaffMode('admitted')" id="sModeBtn-admitted" class="s-mode-btn px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-emerald-600 text-white shadow-xs">
             <i data-lucide="users" class="w-4 h-4"></i>
@@ -950,9 +1127,15 @@
             <span>Call for Exam Students</span>
             <span id="sBadgeExamsStaff" class="px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-700 text-[11px] font-extrabold border border-indigo-200">0</span>
           </button>
+
+          <button onclick="setStaffMode('certificates')" id="sModeBtn-certificates" class="s-mode-btn px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200">
+            <i data-lucide="file-badge" class="w-4 h-4 text-sky-500"></i>
+            <span>Certificates</span>
+            <span id="sBadgeCertificates" class="px-2 py-0.5 rounded-full bg-sky-100 text-sky-700 text-[11px] font-extrabold border border-sky-200">0</span>
+          </button>
         </div>
 
-        <div class="flex items-center gap-2">
+        <div class="flex flex-wrap items-center gap-2">
           <div class="bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-200 text-xs">
             <span class="text-slate-400 font-bold uppercase text-[10px]">Calls:</span>
             <span class="font-black text-indigo-700" id="sStatCallsToday">0</span>
@@ -961,7 +1144,15 @@
             <span class="text-slate-400 font-bold uppercase text-[10px]">Follow-ups:</span>
             <span class="font-black text-amber-700" id="sTabBadgeFollowup">0</span>
           </div>
-          <button id="sBtnAddEnquiry" onclick="openModal('addEnquiryModal')" class="flex items-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs transition">
+          <button id="sMyPendingBtn" type="button" onclick="openStaffPendingModal()" class="flex items-center gap-1.5 px-3 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-bold transition" title="View my records awaiting Admin approval">
+            <i data-lucide="clock" class="w-3.5 h-3.5"></i>
+            <span>My Pending (<span id="sBadgeMyPending">0</span>)</span>
+          </button>
+          <button id="sBtnAddLead" type="button" onclick="openModal('addLeadModal')" class="flex items-center gap-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition">
+            <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+            <span>+ Student</span>
+          </button>
+          <button id="sBtnAddEnquiry" type="button" onclick="openModal('addEnquiryModal')" class="flex items-center gap-1.5 px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold shadow-xs transition">
             <i data-lucide="plus" class="w-3.5 h-3.5"></i>
             <span>Add Enquiry</span>
           </button>
@@ -1142,6 +1333,10 @@
                 <p class="text-xs text-slate-500 font-medium">Call students for upcoming exams and confirm attendance / roll numbers.</p>
               </div>
             </div>
+            <button id="sBtnAddExamStudent" type="button" onclick="openAddExamStudentModal()" class="flex items-center gap-1.5 px-3 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-bold shadow-xs transition self-start sm:self-auto">
+              <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+              <span>+ Request Exam Student</span>
+            </button>
           </div>
 
           <!-- Staff Locked / Hidden Notice -->
@@ -1240,6 +1435,76 @@
         </div>
       </div>
 
+      <!-- PANEL 5: CERTIFICATES TRACKING & HANDOVER (STAFF) -->
+      <div id="sCertificatesPanel" class="hidden space-y-4">
+        <div class="bg-white p-4 sm:p-5 rounded-3xl shadow-xs border border-slate-200/90 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
+            <div class="flex items-center gap-3">
+              <span class="p-2.5 rounded-2xl bg-sky-50 text-sky-600">
+                <i data-lucide="file-badge" class="w-6 h-6"></i>
+              </span>
+              <div>
+                <h3 class="text-sm font-black text-slate-900 tracking-tight">Student Certificates</h3>
+                <p class="text-xs text-slate-500 font-medium">Check arrived certificates and record collector name, phone number &amp; date on handover.</p>
+              </div>
+            </div>
+            <button id="sBtnAddCertificate" type="button" onclick="openAddCertificateModal()" class="flex items-center gap-1.5 px-3 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold shadow-xs transition self-start sm:self-auto">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>+ Request Certificate</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2.5">
+            <div class="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 text-center">
+              <div class="text-[10px] font-bold text-slate-400 uppercase">Total</div>
+              <div class="text-lg font-black text-slate-800 mt-0.5" id="sCertStatTotal">0</div>
+            </div>
+            <div class="bg-amber-50 px-3 py-2 rounded-xl border border-amber-100 text-center">
+              <div class="text-[10px] font-bold text-amber-700 uppercase">Ready to Collect</div>
+              <div class="text-lg font-black text-amber-700 mt-0.5" id="sCertStatArrived">0</div>
+            </div>
+            <div class="bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-100 text-center">
+              <div class="text-[10px] font-bold text-emerald-700 uppercase">Collected</div>
+              <div class="text-lg font-black text-emerald-700 mt-0.5" id="sCertStatCollected">0</div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap gap-1.5">
+              <button onclick="setCertFilter('ALL')" id="sCertFilterBtn-ALL" class="s-cert-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-sky-600 text-white shadow-xs">All</button>
+              <button onclick="setCertFilter('ARRIVED')" id="sCertFilterBtn-ARRIVED" class="s-cert-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 transition">Ready to Collect</button>
+              <button onclick="setCertFilter('COLLECTED')" id="sCertFilterBtn-COLLECTED" class="s-cert-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition">Collected</button>
+            </div>
+            <div class="relative w-full sm:w-72">
+              <input type="text" id="sCertSearchInput" oninput="debounceCertSearch()" placeholder="Search code, student, father, phone, course..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition" />
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto border border-slate-100 rounded-2xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100">
+                  <th class="py-3 px-3">Learner Code &amp; Batch</th>
+                  <th class="py-3 px-3">Student &amp; Father</th>
+                  <th class="py-3 px-3">Course &amp; Certificate</th>
+                  <th class="py-3 px-3">Status</th>
+                  <th class="py-3 px-3">Collected By / Phone / Date</th>
+                  <th class="py-3 px-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody id="sCertTableBody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+            </table>
+          </div>
+          <div id="sCertEmptyState" class="hidden text-center py-12">
+            <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-500 flex items-center justify-center mx-auto mb-3">
+              <i data-lucide="file-badge" class="w-6 h-6"></i>
+            </div>
+            <h4 class="text-sm font-bold text-slate-700">No certificates match your filter</h4>
+          </div>
+        </div>
+      </div>
+
     </div>
 
     <!-- 3. OWNER PREVIEW DASHBOARD (CLEAN EXECUTIVE VIEW FOR SAVITA MAM) -->
@@ -1268,8 +1533,8 @@
         </div>
       </div>
 
-      <!-- 5 Clean Clickable Summary Cards -->
-      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+      <!-- 6 Clean Clickable Summary Cards -->
+      <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 sm:gap-4">
         <button onclick="setOwnerTab('admitted')" id="oCard-admitted" class="o-card text-left bg-white p-4 sm:p-5 rounded-3xl border-2 border-emerald-500 shadow-sm transition hover:shadow-md flex items-center justify-between gap-3">
           <div>
             <div class="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">Admitted Students</div>
@@ -1314,7 +1579,18 @@
           </div>
         </button>
 
-        <button onclick="setOwnerTab('staff')" id="oCard-staff" class="o-card col-span-2 md:col-span-1 text-left bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-xs transition hover:shadow-md flex items-center justify-between gap-3">
+        <button onclick="setOwnerTab('certificates')" id="oCard-certificates" class="o-card text-left bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-xs transition hover:shadow-md flex items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">Certificates</div>
+            <div class="text-2xl sm:text-3xl font-black text-sky-600 mt-1" id="oStatCertificates">0</div>
+            <div class="text-[11px] text-slate-500 font-medium mt-0.5" id="oCertSummaryLabel">Arrived &amp; collected</div>
+          </div>
+          <div class="w-11 h-11 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center shrink-0">
+            <i data-lucide="file-badge" class="w-6 h-6"></i>
+          </div>
+        </button>
+
+        <button onclick="setOwnerTab('staff')" id="oCard-staff" class="o-card text-left bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-xs transition hover:shadow-md flex items-center justify-between gap-3">
           <div>
             <div class="text-[11px] font-extrabold text-slate-400 uppercase tracking-wider">Staff Activity</div>
             <div class="text-2xl sm:text-3xl font-black text-sky-600 mt-1" id="oStatStaffCallsToday">0</div>
@@ -1523,6 +1799,51 @@
         </div>
       </div>
 
+      <!-- OWNER PANEL 6: CERTIFICATES PREVIEW -->
+      <div id="oPanel-certificates" class="hidden bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-xs space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3.5">
+          <div>
+            <h3 class="text-sm font-black text-slate-900 flex items-center gap-2">
+              <i data-lucide="file-badge" class="w-4 h-4 text-sky-600"></i>
+              <span>Student Certificates &amp; Collection Log</span>
+            </h3>
+            <p class="text-xs text-slate-500">Live status of arrived certificates and collector handover details</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="flex gap-1.5">
+              <button onclick="setOwnerCertFilter('ALL')" id="oCertFilterBtn-ALL" class="o-cert-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-sky-600 text-white shadow-xs">All</button>
+              <button onclick="setOwnerCertFilter('ARRIVED')" id="oCertFilterBtn-ARRIVED" class="o-cert-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-amber-700 bg-amber-50 hover:bg-amber-100 transition">Ready</button>
+              <button onclick="setOwnerCertFilter('COLLECTED')" id="oCertFilterBtn-COLLECTED" class="o-cert-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition">Collected</button>
+            </div>
+            <div class="relative w-full sm:w-64">
+              <input type="text" id="oSearchCerts" oninput="renderOwnerCertificates()" placeholder="Search code, student, phone, collector..." class="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-200 bg-slate-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-sky-500 transition" />
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border border-slate-100 rounded-2xl">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead>
+              <tr class="bg-slate-50/80 text-[11px] font-bold text-slate-500 uppercase tracking-wider border-b border-slate-100">
+                <th class="py-3 px-4">Learner Code &amp; Batch</th>
+                <th class="py-3 px-3">Student &amp; Father</th>
+                <th class="py-3 px-3">Course &amp; Certificate</th>
+                <th class="py-3 px-3">Status</th>
+                <th class="py-3 px-4">Collected By / Phone / Date</th>
+              </tr>
+            </thead>
+            <tbody id="oCertTableBody" class="divide-y divide-slate-100 text-slate-700"></tbody>
+          </table>
+        </div>
+        <div id="oCertEmpty" class="hidden text-center py-12">
+          <div class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-500 flex items-center justify-center mx-auto mb-2">
+            <i data-lucide="file-badge" class="w-6 h-6"></i>
+          </div>
+          <h4 class="text-sm font-bold text-slate-700">No certificate records found</h4>
+        </div>
+      </div>
+
     </div>
 
 
@@ -1674,6 +1995,10 @@
         <button onclick="closeModal('addLeadModal')" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
       <form onsubmit="handleAddLeadSubmit(event)" class="p-5 space-y-3.5 text-xs">
+        <div id="addLeadApprovalNotice" class="hidden px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px] flex items-center gap-2">
+          <i data-lucide="clock" class="w-4 h-4 shrink-0"></i>
+          <span>Submitted records appear in the directory after Admin approval.</span>
+        </div>
         <div class="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200">
           <div id="addLeadPhotoPreview" class="w-14 h-14 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-black text-lg overflow-hidden border border-slate-200 shrink-0">
             <i data-lucide="user" class="w-6 h-6"></i>
@@ -1867,6 +2192,10 @@
       </div>
 
       <form onsubmit="handleAddEnquirySubmit(event)" class="p-6 space-y-3 text-xs">
+        <div id="addEnqApprovalNotice" class="hidden px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px] flex items-center gap-2">
+          <i data-lucide="clock" class="w-4 h-4 shrink-0"></i>
+          <span>Submitted enquiries appear after Admin approval.</span>
+        </div>
         <div class="flex items-center gap-3 p-3 rounded-2xl bg-slate-50 border border-slate-200">
           <div id="enqPhotoPreview" class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center font-black overflow-hidden border border-slate-200 shrink-0">
             <i data-lucide="user" class="w-5 h-5"></i>
@@ -2540,6 +2869,10 @@
       </div>
 
       <form onsubmit="handleAddExamStudentSubmit(event)" class="p-5 space-y-3.5 text-xs">
+        <div id="addExamApprovalNotice" class="hidden px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px] flex items-center gap-2">
+          <i data-lucide="clock" class="w-4 h-4 shrink-0"></i>
+          <span>Submitted exam students appear after Admin approval.</span>
+        </div>
         <input type="hidden" id="examEditStudentId" value="" />
         <div id="examPickLeadContainer">
           <label class="block font-bold text-slate-700 mb-1">Pick from Admitted Students Directory</label>
@@ -2813,6 +3146,166 @@
     </div>
   </div>
 
+  <!-- ADD / EDIT CERTIFICATE MODAL -->
+  <div id="certificateFormModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="bg-sky-700 text-white p-5 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold" id="certFormTitle">Add Student Certificate</h3>
+          <p class="text-[11px] text-sky-100" id="certFormSub">Mark certificate as arrived and available for collection</p>
+        </div>
+        <button onclick="closeModal('certificateFormModal')" class="text-sky-200 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="handleCertificateSubmit(event)" class="p-5 space-y-3 text-xs">
+        <div id="certApprovalNotice" class="hidden px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px] flex items-center gap-2">
+          <i data-lucide="clock" class="w-4 h-4 shrink-0"></i>
+          <span>Staff submissions go to Admin for approval before showing in Certificates.</span>
+        </div>
+        <input type="hidden" id="certEditId" value="" />
+        <div id="certPickLeadContainer">
+          <label class="block font-bold text-slate-700 mb-1">Quick Pick from Admitted Students (Optional)</label>
+          <select id="certPickLeadSelect" onchange="fillCertFromLead(this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-medium focus:ring-2 focus:ring-sky-500">
+            <option value="">-- Select Student (optional) --</option>
+          </select>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Student Name *</label>
+            <input type="text" id="certStudentName" required class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500" placeholder="e.g. Rahul Sharma" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Father's Name</label>
+            <input type="text" id="certFatherName" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500" placeholder="e.g. Ramesh Kumar" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Learner Code / Roll No</label>
+            <input type="text" id="certLearnerCode" class="w-full px-3 py-2 rounded-xl border border-slate-200 font-mono focus:ring-2 focus:ring-sky-500" placeholder="e.g. 2624250213030001" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Student Phone</label>
+            <input type="tel" id="certPhone" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500" placeholder="9876543210" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Course</label>
+            <input type="text" id="certCourse" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500" placeholder="e.g. HS-CIT" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Certificate Course Name</label>
+            <input type="text" id="certCourseName" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500" placeholder="e.g. KLiC Tally" />
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Admission Batch / Date</label>
+            <input type="text" id="certBatch" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500" placeholder="e.g. 2026-09-26" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Total Certificates</label>
+            <input type="number" id="certTotalCount" min="1" value="1" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Remarks</label>
+          <input type="text" id="certRemarks" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-sky-500" placeholder="Optional note" />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" onclick="closeModal('certificateFormModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-600 transition">Cancel</button>
+          <button type="submit" id="btnSubmitCertificateForm" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 font-bold text-white shadow-xs transition">Save Certificate</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- CERTIFICATE HANDOVER / COLLECTION MODAL -->
+  <div id="collectCertificateModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="bg-emerald-700 text-white p-5 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">Record Certificate Handover</h3>
+          <p class="text-[11px] text-emerald-100">Enter who came to collect the certificate</p>
+        </div>
+        <button onclick="closeModal('collectCertificateModal')" class="text-emerald-200 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="handleCollectCertificateSubmit(event)" class="p-5 space-y-3.5 text-xs">
+        <input type="hidden" id="collectCertId" value="" />
+        <div class="p-3 rounded-2xl bg-sky-50 border border-sky-200 space-y-0.5">
+          <div class="font-black text-slate-900 text-sm" id="collectCertStudentInfo">--</div>
+          <div class="text-[11px] font-semibold text-sky-700" id="collectCertCourseInfo">--</div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Collected By (Person Name) *</label>
+          <input type="text" id="collectByName" required class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500" placeholder="e.g. Rahul (Self) or Rajesh (Father)" />
+        </div>
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Collector Phone No. *</label>
+            <input type="tel" id="collectByPhone" required class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500" placeholder="10-digit mobile" />
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Collection Date *</label>
+            <input type="date" id="collectDate" required class="w-full px-3 py-2 rounded-xl border border-slate-200 font-bold focus:ring-2 focus:ring-emerald-500" />
+          </div>
+        </div>
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Handover Note (Optional)</label>
+          <input type="text" id="collectRemarks" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-emerald-500" placeholder="e.g. By hand, ID checked" />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" onclick="closeModal('collectCertificateModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-600 transition">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 font-bold text-white shadow-xs transition">Save Handover</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- IMPORT CERTIFICATES EXCEL/CSV MODAL (ADMIN) -->
+  <div id="importCertificatesModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden">
+      <div class="bg-slate-900 text-white p-5 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">Import Certificates (Excel / CSV)</h3>
+          <p class="text-[11px] text-slate-300">All sheets imported cleanly; duplicates &amp; deleted items skipped</p>
+        </div>
+        <button onclick="closeModal('importCertificatesModal')" class="text-slate-300 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <form onsubmit="handleImportCertificatesSubmit(event)" class="p-5 space-y-4 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1.5">Select Certificate Excel (.xlsx) or CSV (.csv) *</label>
+          <input type="file" id="importCertFileInput" required accept=".xlsx,.csv" class="w-full px-3 py-2.5 rounded-xl border-2 border-dashed border-slate-300 hover:border-sky-500 bg-slate-50 text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-sky-600 file:text-white hover:file:bg-sky-700 transition" />
+        </div>
+        <div id="importCertLoading" class="hidden text-sky-700 font-bold">Uploading and processing sheets...</div>
+        <div class="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" onclick="closeModal('importCertificatesModal')" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 font-bold text-slate-600 transition">Cancel</button>
+          <button type="submit" id="importCertSubmitBtn" class="px-5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 font-bold text-white shadow-xs transition">Upload &amp; Import</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- STAFF MY PENDING SUBMISSIONS MODAL -->
+  <div id="staffPendingModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden flex flex-col max-h-[85vh]">
+      <div class="bg-amber-600 text-white p-5 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold">My Requests Awaiting Admin Approval</h3>
+          <p class="text-[11px] text-amber-100">Records become visible across the portal once Admin approves</p>
+        </div>
+        <button onclick="closeModal('staffPendingModal')" class="text-amber-200 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+      </div>
+      <div class="p-5 overflow-y-auto custom-scrollbar space-y-2.5 text-xs">
+        <div id="staffPendingList" class="space-y-2"></div>
+        <div id="staffPendingEmpty" class="hidden text-center py-8 text-slate-500 font-semibold">You have no pending approval requests.</div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-100 flex justify-end">
+        <button type="button" onclick="closeModal('staffPendingModal')" class="px-4 py-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-bold transition">Close</button>
+      </div>
+    </div>
+  </div>
+
 
 
 
@@ -2908,16 +3401,22 @@
     let currentManagerTab = 'directory';
     let currentStaffMode = 'admitted';
 
+    function isRealManagerClient() {
+      return Boolean(currentUser && currentUser.username !== 'savita' && (currentUser.role === 'manager' || currentUser.username === 'arsh' || currentUser.id === 1));
+    }
+
     function setManagerTab(tab) {
       currentManagerTab = tab;
-      const tabs = ['directory', 'enquiries', 'fees', 'exams', 'staff'];
+      const tabs = ['directory', 'enquiries', 'fees', 'exams', 'certificates', 'staff', 'approvals'];
       tabs.forEach(t => {
         const btn = document.getElementById(`mTabBtn-${t}`);
         let panel = document.getElementById('mDirectoryPanel');
         if (t === 'enquiries') panel = document.getElementById('mEnquiriesPanel');
         else if (t === 'fees') panel = document.getElementById('mFeesPanel');
         else if (t === 'exams') panel = document.getElementById('mExamsPanel');
+        else if (t === 'certificates') panel = document.getElementById('mCertificatesPanel');
         else if (t === 'staff') panel = document.getElementById('mStaffPanel');
+        else if (t === 'approvals') panel = document.getElementById('mApprovalsPanel');
 
         if (t === tab) {
           if (btn) {
@@ -2929,6 +3428,10 @@
               btn.className = 'm-tab px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-amber-600 text-white shadow-xs';
             } else if (t === 'exams') {
               btn.className = 'm-tab px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-indigo-600 text-white shadow-xs';
+            } else if (t === 'certificates') {
+              btn.className = 'm-tab px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-sky-600 text-white shadow-xs';
+            } else if (t === 'approvals') {
+              btn.className = 'm-tab px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-amber-600 text-white shadow-xs';
             } else {
               btn.className = 'm-tab px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-slate-800 text-white shadow-xs';
             }
@@ -2937,6 +3440,8 @@
 
           if (t === 'fees') loadFeesStudents();
           else if (t === 'exams') { loadExamMonths(); loadExamStudents(); }
+          else if (t === 'certificates') loadCertificates();
+          else if (t === 'approvals') loadPendingApprovals();
           else if (t === 'enquiries') loadManagerEnquiries();
           else if (t === 'directory') loadManagerLeads();
         } else {
@@ -2951,13 +3456,14 @@
 
     function setStaffMode(mode) {
       currentStaffMode = mode;
-      const modes = ['admitted', 'enquiries', 'fees', 'exams'];
+      const modes = ['admitted', 'enquiries', 'fees', 'exams', 'certificates'];
       modes.forEach(m => {
         const btn = document.getElementById(`sModeBtn-${m}`);
         let panel = document.getElementById('sAdmittedStudentsPanel');
         if (m === 'enquiries') panel = document.getElementById('sMyEnquiriesPanel');
         else if (m === 'fees') panel = document.getElementById('sFeesPanel');
         else if (m === 'exams') panel = document.getElementById('sExamsPanel');
+        else if (m === 'certificates') panel = document.getElementById('sCertificatesPanel');
 
         if (m === mode) {
           if (btn) {
@@ -2969,12 +3475,15 @@
               btn.className = 's-mode-btn px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-amber-600 text-white shadow-xs';
             } else if (m === 'exams') {
               btn.className = 's-mode-btn px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-indigo-600 text-white shadow-xs';
+            } else if (m === 'certificates') {
+              btn.className = 's-mode-btn px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-sky-600 text-white shadow-xs';
             }
           }
           if (panel) panel.classList.remove('hidden');
 
           if (m === 'fees') { currentFeeFilter = 'all'; loadFeesStudents(); }
           else if (m === 'exams') { loadExamMonths(); loadExamStudents(); }
+          else if (m === 'certificates') loadCertificates();
           else if (m === 'enquiries') loadStaffEnquiries();
           else loadStaffLeads();
         } else {
@@ -3000,6 +3509,20 @@
     function openModal(id) {
       const el = document.getElementById(id);
       if (el) {
+        const noticeMap = {
+          addLeadModal: 'addLeadApprovalNotice',
+          addEnquiryModal: 'addEnqApprovalNotice',
+          addExamStudentModal: 'addExamApprovalNotice',
+          certificateFormModal: 'certApprovalNotice'
+        };
+        const noticeId = noticeMap[id];
+        if (noticeId) {
+          const noticeEl = document.getElementById(noticeId);
+          if (noticeEl) {
+            if (currentUser && !isRealManagerClient()) noticeEl.classList.remove('hidden');
+            else noticeEl.classList.add('hidden');
+          }
+        }
         el.classList.remove('hidden');
         lucide.createIcons({ root: el });
       }
@@ -3037,10 +3560,15 @@
       staffEnquiries = [];
       feesStudentsList = [];
       examStudentsList = [];
+      certificatesList = [];
+      pendingApprovalsList = [];
+      staffSubmissionsList = [];
       ownerAdmittedFiltered = [];
       ownerStaffPerformance = [];
       Object.values(bulkSelectionSets).forEach(s => s.clear());
       currentDataVersion = null;
+      currentCertFilter = 'ALL';
+      ownerCertFilter = 'ALL';
       mCurrentPage = 1;
       sCurrentPage = 1;
       oCurrentPage = 1;
@@ -3065,6 +3593,8 @@
       enquiries: new Set(),
       fees: new Set(),
       exams: new Set(),
+      certs: new Set(),
+      approvals: new Set(),
       trash: new Set()
     };
 
@@ -3073,6 +3603,8 @@
       enquiries: { barId: 'mEnqBulkBar', countId: 'mEnqSelectedCount', selectAllId: 'mEnqSelectAll' },
       fees: { barId: 'mFeesBulkBar', countId: 'mFeesSelectedCount', selectAllId: 'mFeesSelectAll' },
       exams: { barId: 'mExamsBulkBar', countId: 'mExamsSelectedCount', selectAllId: 'mExamSelectAll' },
+      certs: { barId: 'mCertsBulkBar', countId: 'mCertsSelectedCount', selectAllId: 'mCertSelectAll' },
+      approvals: { barId: 'mApprovalsBulkBar', countId: 'mApprovalsSelectedCount', selectAllId: 'mApprovalsSelectAll' },
       trash: { barId: 'trashBulkBar', countId: 'trashSelectedCount', selectAllId: 'trashSelectAll' }
     };
 
@@ -3084,6 +3616,8 @@
       if (scope === 'enquiries') return (managerEnquiries || []).map(x => Number(x.id));
       if (scope === 'fees') return (getFilteredFeesForScope() || []).map(x => Number(x.id));
       if (scope === 'exams') return (getFilteredExamsForScope() || []).map(x => Number(x.id));
+      if (scope === 'certs') return (getFilteredCertsForScope(true) || []).map(x => Number(x.id));
+      if (scope === 'approvals') return (pendingApprovalsList || []).map(x => `${x.item_type}:${x.id}`);
       if (scope === 'trash') return (cachedTrashItems || []).map(x => Number(x.id));
       return [];
     }
@@ -3124,9 +3658,9 @@
     function toggleBulkRow(scope, id, checked) {
       const set = bulkSelectionSets[scope];
       if (!set) return;
-      const numId = Number(id);
-      if (checked) set.add(numId);
-      else set.delete(numId);
+      const key = scope === 'approvals' ? String(id) : Number(id);
+      if (checked) set.add(key);
+      else set.delete(key);
       refreshBulkBarUI(scope);
     }
 
@@ -3139,7 +3673,8 @@
         else set.delete(id);
       });
       document.querySelectorAll(`.bulk-chk-${scope}`).forEach(cb => {
-        cb.checked = set.has(Number(cb.value));
+        const val = scope === 'approvals' ? String(cb.value) : Number(cb.value);
+        cb.checked = set.has(val);
       });
       refreshBulkBarUI(scope);
     }
@@ -3495,6 +4030,12 @@
           if (p.can_manage_users) btnStaff.classList.remove('hidden'); else btnStaff.classList.add('hidden');
         }
 
+        const tabApprovals = document.getElementById('mTabBtn-approvals');
+        if (tabApprovals) {
+          if (isRealManagerClient()) tabApprovals.classList.remove('hidden');
+          else tabApprovals.classList.add('hidden');
+        }
+
         setManagerTab('directory');
         loadManagerData();
         loadExamMonths();
@@ -3507,16 +4048,11 @@
         const enqAssignGroup = document.getElementById('enqAssignGroup');
         if (enqAssignGroup) enqAssignGroup.classList.add('hidden');
 
-        // Hide "+ Add Enquiry" for view-only staff
-        const p = currentUser.permissions || {};
-        const sAddEnq = document.getElementById('sBtnAddEnquiry');
-        if (sAddEnq) {
-          if (p.can_edit === 0 || p.can_edit === false) {
-            sAddEnq.classList.add('hidden');
-          } else {
-            sAddEnq.classList.remove('hidden');
-          }
-        }
+        // Active staff can submit new Students, Enquiries, Certificates, and Exam Students (saved as Pending until Admin approves)
+        ['sBtnAddEnquiry', 'sBtnAddLead', 'sBtnAddCertificate', 'sBtnAddExamStudent', 'sMyPendingBtn'].forEach(btnId => {
+          const b = document.getElementById(btnId);
+          if (b) b.classList.remove('hidden');
+        });
 
         // Always default to Admitted Students Master Directory!
         setStaffMode('admitted');
@@ -3579,7 +4115,9 @@
         loadManagerStats(),
         loadManagerStaffList(),
         loadManagerEnquiries(),
-        loadManagerLeads()
+        loadManagerLeads(),
+        loadCertificates(),
+        loadPendingApprovals()
       ]);
     }
 
@@ -3597,6 +4135,17 @@
       if (document.getElementById('mBadgeAdmitted')) document.getElementById('mBadgeAdmitted').innerText = Number(data.total_admitted_students || 1929).toLocaleString();
       if (document.getElementById('mBadgeFees')) document.getElementById('mBadgeFees').innerText = data.total_fees_pending || 0;
       if (document.getElementById('mBadgeExams')) document.getElementById('mBadgeExams').innerText = Number(data.total_exam_students || 0).toLocaleString();
+      if (document.getElementById('mBadgeCertificates')) document.getElementById('mBadgeCertificates').innerText = Number(data.total_certificates || 0).toLocaleString();
+      const apBadge = document.getElementById('mBadgeApprovals');
+      if (apBadge) {
+        const pendingCnt = Number(data.pending_approvals_count || 0);
+        apBadge.innerText = pendingCnt.toLocaleString();
+        if (currentManagerTab !== 'approvals') {
+          apBadge.className = pendingCnt > 0
+            ? 'px-2 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold animate-pulse'
+            : 'px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[11px] font-extrabold border border-amber-200';
+        }
+      }
 
       const mDirCounter = document.getElementById('mDirectoryCounter');
       if (mDirCounter) mDirCounter.innerText = Number(data.total_admitted_students || 1927).toLocaleString() + ' Active Records';
@@ -4302,19 +4851,21 @@
       const city = document.getElementById('addLeadCity').value;
       const photo = document.getElementById('addLeadPhotoData')?.value || '';
 
+      const url = isRealManagerClient() ? '/api/manager/leads/create' : '/api/staff/leads/request';
       try {
-        const res = await fetch('/api/manager/leads/create', {
+        const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ name, father_name, phone, alt_phone, course, batch, city, photo })
         });
         const data = await res.json();
         if (res.ok) {
-          showToast('Student added successfully!');
+          showToast(data.message || 'Student added successfully!');
           closeModal('addLeadModal');
           e.target.reset();
           clearStudentPhotoInput('addLead');
-          loadManagerData();
+          if (isRealManagerClient()) loadManagerData();
+          else loadStaffData();
         } else {
           showToast(data.error || 'Failed to add student', false);
         }
@@ -5054,7 +5605,8 @@
       await Promise.all([
         loadStaffStats(),
         loadStaffEnquiries(),
-        loadStaffLeads()
+        loadStaffLeads(),
+        loadCertificates()
       ]);
     }
 
@@ -5077,6 +5629,8 @@
       if (b4) b4.innerText = data.followups_due || 0;
       if (document.getElementById('sBadgeFeesStaff')) document.getElementById('sBadgeFeesStaff').innerText = data.total_fees_pending || 0;
       if (document.getElementById('sBadgeExamsStaff')) document.getElementById('sBadgeExamsStaff').innerText = Number(data.total_exam_students || 0).toLocaleString();
+      if (document.getElementById('sBadgeCertificates')) document.getElementById('sBadgeCertificates').innerText = Number(data.total_certificates || 0).toLocaleString();
+      if (document.getElementById('sBadgeMyPending')) document.getElementById('sBadgeMyPending').innerText = Number(data.my_pending_submissions || 0).toLocaleString();
       const tfBadge = document.getElementById('tabBadgeFollowup');
       if (tfBadge) tfBadge.innerText = data.followups_due || 0;
       const tfBadgeEnq = document.getElementById('sTabBadgeFollowupEnq');
@@ -5099,18 +5653,18 @@
         enquiries: { border: 'border-rose-500' },
         fees: { border: 'border-amber-500' },
         exams: { border: 'border-indigo-500' },
+        certificates: { border: 'border-sky-500' },
         staff: { border: 'border-sky-500' }
       };
 
-      ['admitted', 'enquiries', 'fees', 'exams', 'staff'].forEach(t => {
+      ['admitted', 'enquiries', 'fees', 'exams', 'certificates', 'staff'].forEach(t => {
         const card = document.getElementById(`oCard-${t}`);
         const panel = document.getElementById(`oPanel-${t}`);
-        const extraColSpan = t === 'staff' ? ' col-span-2 md:col-span-1' : '';
         if (t === tab) {
-          if (card) card.className = `o-card${extraColSpan} text-left bg-white p-4 sm:p-5 rounded-3xl border-2 ${meta[t].border} shadow-sm transition hover:shadow-md flex items-center justify-between gap-3`;
+          if (card) card.className = `o-card text-left bg-white p-4 sm:p-5 rounded-3xl border-2 ${meta[t].border} shadow-sm transition hover:shadow-md flex items-center justify-between gap-3`;
           if (panel) panel.classList.remove('hidden');
         } else {
-          if (card) card.className = `o-card${extraColSpan} text-left bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-xs transition hover:shadow-md flex items-center justify-between gap-3`;
+          if (card) card.className = `o-card text-left bg-white p-4 sm:p-5 rounded-3xl border border-slate-200/90 shadow-xs transition hover:shadow-md flex items-center justify-between gap-3`;
           if (panel) panel.classList.add('hidden');
         }
       });
@@ -5119,6 +5673,7 @@
       else if (tab === 'enquiries') renderOwnerEnquiries();
       else if (tab === 'fees') renderOwnerFees();
       else if (tab === 'exams') renderOwnerExams();
+      else if (tab === 'certificates') renderOwnerCertificates();
       else if (tab === 'staff') renderOwnerStaffActivity();
       lucide.createIcons();
     }
@@ -5129,11 +5684,12 @@
         oBody.innerHTML = '<tr><td colspan="5" class="text-center py-10 text-slate-400 font-semibold">Loading student records...</td></tr>';
       }
       try {
-        const [statsRes, leadsRes, enqRes, feesRes, staffActRes] = await Promise.all([
+        const [statsRes, leadsRes, enqRes, feesRes, certRes, staffActRes] = await Promise.all([
           fetch('/api/staff/stats'),
           fetch('/api/staff/leads?tab=all'),
           fetch('/api/staff/enquiries?tab=all'),
           fetch('/api/fees/students'),
+          fetch('/api/certificates'),
           fetch('/api/owner/staff-activity')
         ]);
 
@@ -5147,6 +5703,8 @@
           if (fEl) fEl.innerText = Number(st.total_fees_pending || 0).toLocaleString();
           const xEl = document.getElementById('oStatExams');
           if (xEl) xEl.innerText = Number(st.total_exam_students || 0).toLocaleString();
+          const cEl = document.getElementById('oStatCertificates');
+          if (cEl) cEl.innerText = Number(st.total_certificates || 0).toLocaleString();
           const xmEl = document.getElementById('oExamMonthLabel');
           if (xmEl && st.current_exam_month) xmEl.innerText = `Month: ${formatExamMonthLabel(st.current_exam_month)}`;
         }
@@ -5174,6 +5732,16 @@
           if (fEl) fEl.innerText = Number(fe.total_pending || feesStudentsList.length).toLocaleString();
         }
 
+        if (certRes && certRes.ok) {
+          const ce = await certRes.json();
+          certificatesList = ce.certificates || [];
+          const cStats = ce.stats || {};
+          const cEl = document.getElementById('oStatCertificates');
+          if (cEl) cEl.innerText = Number(cStats.total ?? certificatesList.length).toLocaleString();
+          const csEl = document.getElementById('oCertSummaryLabel');
+          if (csEl) csEl.innerText = `${cStats.arrived || 0} ready • ${cStats.collected || 0} collected`;
+        }
+
         if (staffActRes && staffActRes.ok) {
           const sa = await staffActRes.json();
           ownerStaffPerformance = sa.staff_performance || [];
@@ -5194,6 +5762,7 @@
         renderOwnerEnquiries();
         renderOwnerFees();
         renderOwnerExams();
+        renderOwnerCertificates();
         renderOwnerStaffActivity();
       } catch (err) {
         console.error('Error loading Owner Preview data:', err);
@@ -5687,7 +6256,7 @@
       const assigned_to = document.getElementById('enqAssignedTo')?.value || null;
       const photo = document.getElementById('enqPhotoData')?.value || '';
 
-      const url = currentUser.role === 'manager' ? '/api/manager/enquiries' : '/api/staff/enquiries';
+      const url = isRealManagerClient() ? '/api/manager/enquiries' : '/api/staff/enquiries';
       try {
         const res = await fetch(url, {
           method: 'POST',
@@ -5696,11 +6265,11 @@
         });
         const data = await res.json();
         if (res.ok) {
-          showToast('Admission inquiry added successfully!');
+          showToast(data.message || 'Admission inquiry added successfully!');
           closeModal('addEnquiryModal');
           e.target.reset();
           clearStudentPhotoInput('enq');
-          if (currentUser.role === 'manager') loadManagerData(); else loadStaffData();
+          if (isRealManagerClient()) loadManagerData(); else loadStaffData();
         } else {
           showToast(data.error || 'Failed to add inquiry', false);
         }
@@ -7036,10 +7605,28 @@
       }
     }
 
+    function getActiveDirectoryPool() {
+      return isRealManagerClient() ? (managerLeads || []) : (rawStaffLeads || []);
+    }
+
+    function populateLeadQuickPicker(selectId, selectedLeadId = null, defaultLabel = '-- Quick Select from All Students --') {
+      const select = document.getElementById(selectId);
+      if (!select) return;
+      select.innerHTML = `<option value="">${defaultLabel}</option>`;
+      getActiveDirectoryPool().slice(0, 400).forEach(l => {
+        const opt = document.createElement('option');
+        opt.value = l.id;
+        opt.innerText = `${l.name} (${l.phone || 'No phone'}) - ${l.course || ''}`;
+        if (selectedLeadId && Number(l.id) === Number(selectedLeadId)) opt.selected = true;
+        select.appendChild(opt);
+      });
+    }
+
     function openAddExamStudentModal(leadId = null, name = '') {
+      const isMgr = isRealManagerClient();
       document.getElementById('examEditStudentId').value = '';
-      document.getElementById('addExamModalTitle').innerText = 'Add Student to Exam Calling List';
-      document.getElementById('btnSubmitAddExamStudent').innerText = 'Add to Exam List';
+      document.getElementById('addExamModalTitle').innerText = isMgr ? 'Add Student to Exam Calling List' : 'Request Exam Student (Admin Approval)';
+      document.getElementById('btnSubmitAddExamStudent').innerText = isMgr ? 'Add to Exam List' : 'Submit for Approval';
       document.getElementById('addExamMonthSub').innerText = `Target Month: ${currentExamMonthMeta.month_name || formatExamMonthLabel(currentExamMonthCode)}`;
       const pickWrap = document.getElementById('examPickLeadContainer');
       if (pickWrap) pickWrap.classList.remove('hidden');
@@ -7053,17 +7640,7 @@
       document.getElementById('examEndDateInput').value = currentExamMonthMeta.exam_end_date || '';
       document.getElementById('examRemarksInput').value = '';
 
-      const select = document.getElementById('examPickLeadSelect');
-      if (select) {
-        select.innerHTML = '<option value="">-- Quick Select from All Students --</option>';
-        managerLeads.slice(0, 300).forEach(l => {
-          const opt = document.createElement('option');
-          opt.value = l.id;
-          opt.innerText = `${l.name} (${l.phone}) - ${l.course || ''}`;
-          if (leadId && l.id === leadId) opt.selected = true;
-          select.appendChild(opt);
-        });
-      }
+      populateLeadQuickPicker('examPickLeadSelect', leadId);
       if (leadId) fillExamStudentFromLead(leadId);
       openModal('addExamStudentModal');
     }
@@ -7094,7 +7671,7 @@
 
     function fillExamStudentFromLead(leadId) {
       if (!leadId) return;
-      const lead = managerLeads.find(l => l.id == leadId);
+      const lead = getActiveDirectoryPool().find(l => l.id == leadId);
       if (!lead) return;
       document.getElementById('examStudentName').value = lead.name || '';
       document.getElementById('examFatherName').value = lead.father_name || '';
@@ -7127,7 +7704,9 @@
         remarks: document.getElementById('examRemarksInput').value
       };
 
-      const url = editId ? `/api/exams/students/${editId}/update` : '/api/exams/students/add';
+      const url = editId
+        ? `/api/exams/students/${editId}/update`
+        : (isRealManagerClient() ? '/api/exams/students/add' : '/api/staff/exams/request');
 
       try {
         const res = await fetch(url, {
@@ -7140,6 +7719,7 @@
           showToast(data.message || (editId ? 'Exam details updated!' : 'Added to exam list!'));
           closeModal('addExamStudentModal');
           loadExamStudents(true);
+          if (!isRealManagerClient()) loadStaffStats();
         } else {
           showToast(data.error || 'Failed to save', false);
         }
@@ -7247,6 +7827,603 @@
         }
       } catch (err) {
         showToast('Network error', false);
+      }
+    }
+
+    // ================================================================
+    // STUDENT CERTIFICATES & HANDOVER TRACKING + UNIVERSAL APPROVALS
+    // ================================================================
+    let certificatesList = [];
+    let currentCertFilter = 'ALL';
+    let ownerCertFilter = 'ALL';
+    let certSearchTimeout = null;
+    let pendingApprovalsList = [];
+    let staffSubmissionsList = [];
+
+    function getFilteredCertsForScope(forceMgr = null, filterOverride = null, searchOverrideId = null) {
+      const isMgr = forceMgr !== null ? forceMgr : isRealManagerClient();
+      const statusFilter = filterOverride || currentCertFilter;
+      const searchId = searchOverrideId || (isMgr ? 'mCertSearchInput' : 'sCertSearchInput');
+      const q = (document.getElementById(searchId)?.value || '').toLowerCase().trim();
+      let list = certificatesList || [];
+      if (statusFilter !== 'ALL') {
+        list = list.filter(c => c.status === statusFilter);
+      }
+      if (q) {
+        list = list.filter(c =>
+          (c.student_name && c.student_name.toLowerCase().includes(q)) ||
+          (c.father_name && c.father_name.toLowerCase().includes(q)) ||
+          (c.learner_code && c.learner_code.toLowerCase().includes(q)) ||
+          (c.phone && c.phone.includes(q)) ||
+          (c.course && c.course.toLowerCase().includes(q)) ||
+          (c.course_name && c.course_name.toLowerCase().includes(q)) ||
+          (c.admission_batch && c.admission_batch.toLowerCase().includes(q)) ||
+          (c.collected_by_name && c.collected_by_name.toLowerCase().includes(q)) ||
+          (c.collected_by_phone && c.collected_by_phone.includes(q))
+        );
+      }
+      return list;
+    }
+
+    async function loadCertificates() {
+      try {
+        const res = await fetch('/api/certificates');
+        if (!res.ok) return;
+        const data = await res.json();
+        certificatesList = data.certificates || [];
+        const st = data.stats || {};
+
+        const validCertIds = new Set(certificatesList.map(x => Number(x.id)));
+        Array.from(bulkSelectionSets.certs).forEach(id => {
+          if (!validCertIds.has(id)) bulkSelectionSets.certs.delete(id);
+        });
+
+        const total = Number(st.total ?? certificatesList.length);
+        const arrived = Number(st.arrived ?? 0);
+        const collected = Number(st.collected ?? 0);
+        const docs = Number(st.pending_cert_docs ?? 0);
+
+        const textMap = {
+          mCertStatTotal: total.toLocaleString(),
+          mCertStatArrived: arrived.toLocaleString(),
+          mCertStatCollected: collected.toLocaleString(),
+          mCertStatDocs: docs.toLocaleString(),
+          mBadgeCertificates: total.toLocaleString(),
+          sCertStatTotal: total.toLocaleString(),
+          sCertStatArrived: arrived.toLocaleString(),
+          sCertStatCollected: collected.toLocaleString(),
+          sBadgeCertificates: total.toLocaleString(),
+          oStatCertificates: total.toLocaleString()
+        };
+        Object.entries(textMap).forEach(([elId, val]) => {
+          const el = document.getElementById(elId);
+          if (el) el.innerText = val;
+        });
+        const oSum = document.getElementById('oCertSummaryLabel');
+        if (oSum) oSum.innerText = `${arrived} ready • ${collected} collected`;
+
+        renderCertificatesTable();
+        if (currentUser && currentUser.username === 'savita') {
+          renderOwnerCertificates();
+        }
+      } catch (err) {
+        console.error('Error loading certificates:', err);
+      }
+    }
+
+    function setCertFilter(filter) {
+      currentCertFilter = filter;
+      document.querySelectorAll('.m-cert-filter-btn, .s-cert-filter-btn').forEach(btn => {
+        btn.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 bg-slate-50 hover:bg-slate-100 transition';
+      });
+      ['mCertFilterBtn', 'sCertFilterBtn'].forEach(prefix => {
+        const el = document.getElementById(`${prefix}-${filter}`);
+        if (el) {
+          el.className = `${prefix === 'mCertFilterBtn' ? 'm-cert-filter-btn' : 's-cert-filter-btn'} px-3 py-1.5 rounded-xl text-xs font-bold transition bg-sky-600 text-white shadow-xs`;
+        }
+      });
+      renderCertificatesTable();
+    }
+
+    function setOwnerCertFilter(filter) {
+      ownerCertFilter = filter;
+      document.querySelectorAll('.o-cert-filter-btn').forEach(btn => {
+        btn.className = 'o-cert-filter-btn px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-600 bg-slate-50 hover:bg-slate-100 transition';
+      });
+      const el = document.getElementById(`oCertFilterBtn-${filter}`);
+      if (el) el.className = 'o-cert-filter-btn px-3 py-1.5 rounded-xl text-xs font-bold transition bg-sky-600 text-white shadow-xs';
+      renderOwnerCertificates();
+    }
+
+    function debounceCertSearch() {
+      clearTimeout(certSearchTimeout);
+      certSearchTimeout = setTimeout(() => renderCertificatesTable(), 220);
+    }
+
+    function renderCertRowsInto({ tbody, emptyEl, rows, mode }) {
+      if (!tbody) return;
+      tbody.innerHTML = '';
+      if (!rows || rows.length === 0) {
+        if (emptyEl) emptyEl.classList.remove('hidden');
+        return;
+      }
+      if (emptyEl) emptyEl.classList.add('hidden');
+
+      rows.forEach(c => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/80 transition';
+        const isCollected = c.status === 'COLLECTED';
+        const statusBadge = isCollected
+          ? '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-extrabold"><i data-lucide="check-circle-2" class="w-3 h-3"></i> COLLECTED</span>'
+          : '<span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 text-[10px] font-extrabold"><i data-lucide="package-check" class="w-3 h-3"></i> ARRIVED / READY</span>';
+
+        const collectorHtml = isCollected
+          ? `<div class="font-bold text-slate-800">${escapeHtml(c.collected_by_name || 'Collected')}</div>
+             <div class="text-[11px] font-mono text-slate-600">${escapeHtml(c.collected_by_phone || '--')}</div>
+             <div class="text-[10px] text-emerald-700 font-semibold">${escapeHtml(c.collected_date || '')}${c.handed_over_by ? ` • By ${escapeHtml(c.handed_over_by)}` : ''}</div>`
+          : `<span class="text-[11px] text-slate-400 font-medium">Awaiting student pickup</span>`;
+
+        const checkTd = mode === 'manager'
+          ? `<td class="py-3 pl-4 pr-2">
+               <input type="checkbox" value="${c.id}" ${bulkSelectionSets.certs.has(Number(c.id)) ? 'checked' : ''} onchange="toggleBulkRow('certs', ${c.id}, this.checked)" class="bulk-chk-certs w-4 h-4 rounded border-slate-300 text-rose-600 focus:ring-rose-500 cursor-pointer" />
+             </td>`
+          : '';
+
+        let actionTd = '';
+        if (mode !== 'owner') {
+          const handoverBtn = !isCollected
+            ? `<button type="button" onclick="openCollectCertificateModal(${c.id})" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition inline-flex items-center gap-1">
+                 <i data-lucide="hand" class="w-3.5 h-3.5"></i>
+                 <span>Handover</span>
+               </button>`
+            : (mode === 'manager'
+                ? `<button type="button" onclick="resetCertificateHandover(${c.id})" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[10px] font-bold transition" title="Undo handover status">Reset</button>`
+                : `<span class="text-[11px] font-bold text-emerald-600">Done</span>`);
+          const mgrBtns = mode === 'manager'
+            ? `<button type="button" onclick="openEditCertificateModal(${c.id})" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+               <button type="button" onclick="deleteCertificate(${c.id}, '${escapeHtml(c.student_name)}')" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition" title="Delete permanently"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`
+            : '';
+          actionTd = `<td class="py-3 px-4 text-right whitespace-nowrap"><div class="inline-flex items-center gap-1.5">${handoverBtn}${mgrBtns}</div></td>`;
+        }
+
+        const avatar = renderStudentAvatarHtml({
+          id: c.student_id,
+          name: c.student_name,
+          father_name: c.father_name,
+          course: c.course_name || c.course,
+          has_photo: c.has_photo,
+          photo_url: c.photo_url
+        }, { size: 'w-8 h-8', allowEdit: false });
+
+        tr.innerHTML = `
+          ${checkTd}
+          <td class="py-3 px-3">
+            <div class="font-mono font-bold text-slate-800 text-[11px]">${escapeHtml(c.learner_code || '--')}</div>
+            <div class="text-[10px] text-slate-500">Batch: ${escapeHtml(c.admission_batch || '--')}</div>
+          </td>
+          <td class="py-3 px-3">
+            <div class="flex items-center gap-2.5">
+              ${avatar}
+              <div>
+                <div class="font-bold text-slate-900">${escapeHtml(c.student_name)}</div>
+                <div class="text-[11px] text-slate-500">${c.father_name ? `Father: ${escapeHtml(c.father_name)}` : ''}</div>
+                ${c.phone ? `<div class="text-[11px] font-mono text-indigo-700">${escapeHtml(c.phone)}</div>` : ''}
+              </div>
+            </div>
+          </td>
+          <td class="py-3 px-3">
+            <div class="font-bold text-slate-800">${escapeHtml(c.course_name || c.course || '--')}</div>
+            <div class="text-[11px] text-slate-500">${escapeHtml(c.course || '')} • <span class="font-bold text-sky-700">${c.total_certificates || 1} Cert(s)</span></div>
+          </td>
+          <td class="py-3 px-3">${statusBadge}</td>
+          <td class="py-3 px-3">${collectorHtml}</td>
+          ${actionTd}
+        `;
+        tbody.appendChild(tr);
+      });
+      lucide.createIcons({ root: tbody });
+    }
+
+    function renderCertificatesTable() {
+      const isMgr = isRealManagerClient();
+      const rows = getFilteredCertsForScope(isMgr);
+      const tbody = document.getElementById(isMgr ? 'mCertTableBody' : 'sCertTableBody');
+      const emptyEl = document.getElementById(isMgr ? 'mCertEmptyState' : 'sCertEmptyState');
+      renderCertRowsInto({ tbody, emptyEl, rows, mode: isMgr ? 'manager' : 'staff' });
+      if (isMgr) refreshBulkBarUI('certs');
+    }
+
+    function renderOwnerCertificates() {
+      const rows = getFilteredCertsForScope(false, ownerCertFilter, 'oSearchCerts');
+      renderCertRowsInto({
+        tbody: document.getElementById('oCertTableBody'),
+        emptyEl: document.getElementById('oCertEmpty'),
+        rows,
+        mode: 'owner'
+      });
+    }
+
+    function openAddCertificateModal() {
+      const isMgr = isRealManagerClient();
+      document.getElementById('certEditId').value = '';
+      document.getElementById('certFormTitle').innerText = isMgr ? 'Add Student Certificate' : 'Request New Certificate (Admin Approval)';
+      document.getElementById('certFormSub').innerText = isMgr
+        ? 'Mark certificate as arrived and available for collection'
+        : 'Submitted certificates appear in the register once approved by Admin';
+      document.getElementById('btnSubmitCertificateForm').innerText = isMgr ? 'Save & Publish Certificate' : 'Submit for Approval';
+      const pickWrap = document.getElementById('certPickLeadContainer');
+      if (pickWrap) pickWrap.classList.remove('hidden');
+
+      ['certStudentName', 'certFatherName', 'certLearnerCode', 'certPhone', 'certCourse', 'certCourseName', 'certBatch', 'certRemarks'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '';
+      });
+      document.getElementById('certTotalCount').value = '1';
+      populateLeadQuickPicker('certPickLeadSelect', null, '-- Quick Select Student (optional) --');
+      openModal('certificateFormModal');
+    }
+
+    function openEditCertificateModal(certId) {
+      const c = (certificatesList || []).find(x => x.id === certId);
+      if (!c) return;
+      document.getElementById('certEditId').value = c.id;
+      document.getElementById('certFormTitle').innerText = 'Edit Certificate Record';
+      document.getElementById('certFormSub').innerText = 'Update certificate details';
+      document.getElementById('btnSubmitCertificateForm').innerText = 'Save Changes';
+      const pickWrap = document.getElementById('certPickLeadContainer');
+      if (pickWrap) pickWrap.classList.add('hidden');
+
+      document.getElementById('certStudentName').value = c.student_name || '';
+      document.getElementById('certFatherName').value = c.father_name || '';
+      document.getElementById('certLearnerCode').value = c.learner_code || '';
+      document.getElementById('certPhone').value = c.phone || '';
+      document.getElementById('certCourse').value = c.course || '';
+      document.getElementById('certCourseName').value = c.course_name || '';
+      document.getElementById('certTotalCount').value = c.total_certificates || 1;
+      document.getElementById('certBatch').value = c.admission_batch || '';
+      document.getElementById('certRemarks').value = c.remarks || '';
+      openModal('certificateFormModal');
+    }
+
+    function fillCertFromLead(leadId) {
+      if (!leadId) return;
+      const lead = getActiveDirectoryPool().find(l => l.id == leadId);
+      if (!lead) return;
+      document.getElementById('certStudentName').value = lead.name || '';
+      document.getElementById('certFatherName').value = lead.father_name || '';
+      document.getElementById('certLearnerCode').value = lead.learner_code || '';
+      document.getElementById('certPhone').value = lead.phone || '';
+      document.getElementById('certCourse').value = lead.course || '';
+      document.getElementById('certCourseName').value = lead.course || '';
+      document.getElementById('certBatch').value = lead.batch || '';
+    }
+
+    async function handleCertificateSubmit(e) {
+      e.preventDefault();
+      const editId = (document.getElementById('certEditId')?.value || '').trim();
+      const payload = {
+        student_id: editId ? null : (document.getElementById('certPickLeadSelect')?.value || null),
+        student_name: document.getElementById('certStudentName').value.trim(),
+        father_name: document.getElementById('certFatherName').value.trim(),
+        learner_code: document.getElementById('certLearnerCode').value.trim(),
+        phone: document.getElementById('certPhone').value.trim(),
+        course: document.getElementById('certCourse').value.trim(),
+        course_name: document.getElementById('certCourseName').value.trim(),
+        total_certificates: Number(document.getElementById('certTotalCount').value || 1),
+        admission_batch: document.getElementById('certBatch').value.trim(),
+        remarks: document.getElementById('certRemarks').value.trim()
+      };
+      const url = editId ? `/api/certificates/${editId}/update` : '/api/certificates/add';
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message || 'Certificate saved!');
+          closeModal('certificateFormModal');
+          await loadCertificates();
+          if (isRealManagerClient()) loadManagerStats();
+          else loadStaffStats();
+        } else {
+          showToast(data.error || 'Failed to save certificate', false);
+        }
+      } catch (err) {
+        showToast('Network error', false);
+      }
+    }
+
+    function openCollectCertificateModal(certId) {
+      const c = (certificatesList || []).find(x => x.id === certId);
+      if (!c) return;
+      document.getElementById('collectCertId').value = c.id;
+      document.getElementById('collectCertStudentInfo').innerText = `${c.student_name}${c.father_name ? ` (S/O ${c.father_name})` : ''}`;
+      document.getElementById('collectCertCourseInfo').innerText = `${c.course_name || c.course || ''} • Code: ${c.learner_code || '--'} • ${c.total_certificates || 1} Cert(s)`;
+      document.getElementById('collectByName').value = '';
+      document.getElementById('collectByPhone').value = c.phone || '';
+      document.getElementById('collectDate').value = new Date().toISOString().slice(0, 10);
+      document.getElementById('collectRemarks').value = '';
+      openModal('collectCertificateModal');
+    }
+
+    async function handleCollectCertificateSubmit(e) {
+      e.preventDefault();
+      const certId = document.getElementById('collectCertId').value;
+      const payload = {
+        collected_by_name: document.getElementById('collectByName').value.trim(),
+        collected_by_phone: document.getElementById('collectByPhone').value.trim(),
+        collected_date: document.getElementById('collectDate').value,
+        remarks: document.getElementById('collectRemarks').value.trim()
+      };
+      try {
+        const res = await fetch(`/api/certificates/${certId}/collect`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message || 'Handover saved!');
+          closeModal('collectCertificateModal');
+          await loadCertificates();
+        } else {
+          showToast(data.error || 'Failed to record handover', false);
+        }
+      } catch (err) {
+        showToast('Network error', false);
+      }
+    }
+
+    async function resetCertificateHandover(certId) {
+      if (!confirm('Reset this certificate status back to Ready to Collect (Arrived)?')) return;
+      try {
+        const res = await fetch(`/api/certificates/${certId}/reset-status`, { method: 'POST' });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message || 'Status reset!');
+          loadCertificates();
+        } else {
+          showToast(data.error || 'Failed to reset status', false);
+        }
+      } catch (err) {
+        showToast('Network error', false);
+      }
+    }
+
+    async function deleteCertificate(certId, name) {
+      if (!confirm(`Delete certificate record for '${name}' permanently? Deleted records stay blocked from re-import.`)) return;
+      try {
+        const res = await fetch(`/api/certificates/${certId}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (res.ok) {
+          bulkSelectionSets.certs.delete(Number(certId));
+          showToast(data.message || 'Certificate deleted');
+          loadCertificates();
+          loadManagerStats();
+        } else {
+          showToast(data.error || 'Failed to delete certificate', false);
+        }
+      } catch (err) {
+        showToast('Network error', false);
+      }
+    }
+
+    async function bulkDeleteCertificates() {
+      const ids = Array.from(bulkSelectionSets.certs);
+      if (ids.length === 0) return;
+      if (!confirm(`Delete ${ids.length} selected certificate record(s) permanently?`)) return;
+      try {
+        const res = await fetch('/api/certificates/bulk-delete', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ids })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          bulkSelectionSets.certs.clear();
+          showToast(data.message || 'Selected certificates deleted');
+          loadCertificates();
+          loadManagerStats();
+        } else {
+          showToast(data.error || 'Bulk delete failed', false);
+        }
+      } catch (err) {
+        showToast('Network error', false);
+      }
+    }
+
+    async function handleImportCertificatesSubmit(e) {
+      e.preventDefault();
+      const fileInput = document.getElementById('importCertFileInput');
+      if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+        showToast('Please select a certificate Excel or CSV file', false);
+        return;
+      }
+      const fd = new FormData();
+      fd.append('file', fileInput.files[0]);
+      const loadingEl = document.getElementById('importCertLoading');
+      const btn = document.getElementById('importCertSubmitBtn');
+      if (loadingEl) loadingEl.classList.remove('hidden');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await fetch('/api/manager/certificates/import', { method: 'POST', body: fd });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message || 'Certificates imported!');
+          closeModal('importCertificatesModal');
+          e.target.reset();
+          loadCertificates();
+          loadManagerStats();
+        } else {
+          showToast(data.error || 'Import failed', false);
+        }
+      } catch (err) {
+        showToast('Network error during import', false);
+      } finally {
+        if (loadingEl) loadingEl.classList.add('hidden');
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function loadPendingApprovals() {
+      if (!isRealManagerClient()) return;
+      try {
+        const res = await fetch('/api/manager/approvals');
+        if (!res.ok) return;
+        const data = await res.json();
+        pendingApprovalsList = data.approvals || [];
+
+        const validKeys = new Set(pendingApprovalsList.map(x => `${x.item_type}:${x.id}`));
+        Array.from(bulkSelectionSets.approvals).forEach(k => {
+          if (!validKeys.has(k)) bulkSelectionSets.approvals.delete(k);
+        });
+
+        const cnt = pendingApprovalsList.length;
+        const chip = document.getElementById('mApprovalsCountChip');
+        if (chip) chip.innerText = `${cnt} pending`;
+        const badge = document.getElementById('mBadgeApprovals');
+        if (badge) badge.innerText = cnt.toLocaleString();
+        renderPendingApprovals();
+      } catch (err) {
+        console.error('Error loading pending approvals:', err);
+      }
+    }
+
+    function renderPendingApprovals() {
+      const tbody = document.getElementById('mApprovalsTableBody');
+      const emptyEl = document.getElementById('mApprovalsEmptyState');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      if (!pendingApprovalsList || pendingApprovalsList.length === 0) {
+        if (emptyEl) emptyEl.classList.remove('hidden');
+        refreshBulkBarUI('approvals');
+        return;
+      }
+      if (emptyEl) emptyEl.classList.add('hidden');
+
+      const badgeStyle = {
+        lead: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        enquiry: 'bg-rose-100 text-rose-800 border-rose-200',
+        certificate: 'bg-sky-100 text-sky-800 border-sky-200',
+        exam: 'bg-indigo-100 text-indigo-800 border-indigo-200'
+      };
+
+      pendingApprovalsList.forEach(item => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-slate-50/80 transition';
+        const key = `${item.item_type}:${item.id}`;
+        const cls = badgeStyle[item.item_type] || 'bg-slate-100 text-slate-700 border-slate-200';
+        const avatar = item.has_photo
+          ? renderStudentAvatarHtml({ id: item.id, name: item.title, has_photo: true, photo_url: item.photo_url }, { size: 'w-8 h-8' })
+          : '';
+
+        tr.innerHTML = `
+          <td class="py-3 pl-4 pr-2">
+            <input type="checkbox" value="${escapeHtml(key)}" ${bulkSelectionSets.approvals.has(key) ? 'checked' : ''} onchange="toggleBulkRow('approvals', '${escapeHtml(key)}', this.checked)" class="bulk-chk-approvals w-4 h-4 rounded border-slate-300 text-amber-600 focus:ring-amber-500 cursor-pointer" />
+          </td>
+          <td class="py-3 px-3">
+            <span class="px-2.5 py-0.5 rounded-full border text-[10px] font-extrabold ${cls}">${escapeHtml(item.type_label)}</span>
+          </td>
+          <td class="py-3 px-3">
+            <div class="flex items-center gap-2.5">
+              ${avatar}
+              <div>
+                <div class="font-bold text-slate-900">${escapeHtml(item.title)}</div>
+                <div class="text-[11px] text-slate-500">${escapeHtml(item.subtitle || '')}</div>
+              </div>
+            </div>
+          </td>
+          <td class="py-3 px-3 text-slate-600 max-w-xs">${escapeHtml(item.details || '--')}</td>
+          <td class="py-3 px-3">
+            <div class="font-bold text-slate-800">${escapeHtml(item.created_by_name || 'Staff')}</div>
+            <div class="text-[10px] text-slate-400">${escapeHtml(item.created_at || '')}</div>
+          </td>
+          <td class="py-3 px-4 text-right whitespace-nowrap">
+            <div class="inline-flex items-center gap-1.5">
+              <button type="button" onclick="handleApprovalAction('approve', [{item_type: '${item.item_type}', id: ${item.id}}])" class="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-xs transition">Approve &amp; Publish</button>
+              <button type="button" onclick="handleApprovalAction('reject', [{item_type: '${item.item_type}', id: ${item.id}}])" class="px-2.5 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition">Reject</button>
+            </div>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+      refreshBulkBarUI('approvals');
+      lucide.createIcons({ root: tbody });
+    }
+
+    async function handleApprovalAction(action, items) {
+      if (!items || items.length === 0) return;
+      if (action === 'reject' && !confirm(`Reject and remove ${items.length} pending item(s)?`)) return;
+      try {
+        const res = await fetch('/api/manager/approvals/action', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action, items })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          showToast(data.message || 'Done!');
+          items.forEach(it => bulkSelectionSets.approvals.delete(`${it.item_type}:${it.id}`));
+          await loadManagerData();
+          loadExamStudents(true);
+        } else {
+          showToast(data.error || 'Action failed', false);
+        }
+      } catch (err) {
+        showToast('Network error', false);
+      }
+    }
+
+    function bulkActionApprovals(action) {
+      const items = Array.from(bulkSelectionSets.approvals).map(k => {
+        const [item_type, rawId] = k.split(':');
+        return { item_type, id: Number(rawId) };
+      }).filter(x => x.item_type && x.id);
+      if (items.length === 0) return;
+      handleApprovalAction(action, items);
+    }
+
+    async function openStaffPendingModal() {
+      openModal('staffPendingModal');
+      const listEl = document.getElementById('staffPendingList');
+      const emptyEl = document.getElementById('staffPendingEmpty');
+      if (listEl) listEl.innerHTML = '<div class="text-center py-6 text-slate-400 font-semibold">Loading your submitted requests...</div>';
+      try {
+        const res = await fetch('/api/staff/my-submissions');
+        if (!res.ok) return;
+        const data = await res.json();
+        staffSubmissionsList = data.submissions || [];
+        const b = document.getElementById('sBadgeMyPending');
+        if (b) b.innerText = Number(data.total ?? staffSubmissionsList.length).toLocaleString();
+
+        if (!listEl) return;
+        listEl.innerHTML = '';
+        if (staffSubmissionsList.length === 0) {
+          if (emptyEl) emptyEl.classList.remove('hidden');
+          return;
+        }
+        if (emptyEl) emptyEl.classList.add('hidden');
+        staffSubmissionsList.forEach(s => {
+          const card = document.createElement('div');
+          card.className = 'p-3 rounded-2xl border border-amber-200 bg-amber-50/70 flex items-start justify-between gap-3';
+          card.innerHTML = `
+            <div class="min-w-0">
+              <div class="flex items-center gap-2">
+                <span class="px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 text-[10px] font-extrabold">${escapeHtml(s.type_label)}</span>
+                <span class="font-bold text-slate-900 truncate">${escapeHtml(s.title)}</span>
+              </div>
+              <div class="text-[11px] text-slate-600 mt-1">${escapeHtml(s.details || '')}</div>
+              <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(s.created_at || '')}</div>
+            </div>
+            <span class="px-2 py-0.5 rounded-full bg-white text-amber-700 border border-amber-200 text-[10px] font-bold shrink-0">Pending Admin</span>
+          `;
+          listEl.appendChild(card);
+        });
+      } catch (err) {
+        showToast('Failed to load pending submissions', false);
       }
     }
 
