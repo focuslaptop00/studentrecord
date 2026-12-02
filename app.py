@@ -360,6 +360,23 @@ def init_db():
             default_api_key = "focus_live_" + secrets.token_hex(12)
             cursor.execute("INSERT INTO settings (key, value) VALUES ('webhook_api_key', ?)", (default_api_key,))
 
+        # Pending Edit Requests Table (Staff edits awaiting Admin approval before publishing)
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS pending_edit_requests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                item_type TEXT NOT NULL,
+                target_id INTEGER NOT NULL,
+                proposed_data TEXT NOT NULL,
+                summary_diff TEXT DEFAULT '',
+                status TEXT DEFAULT 'PENDING',
+                requested_by INTEGER,
+                requested_by_name TEXT DEFAULT '',
+                requested_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                reviewed_by TEXT DEFAULT '',
+                reviewed_at TEXT DEFAULT ''
+            )
+        """)
+
         # Auto-migration for users table permissions
         cursor.execute("PRAGMA table_info(users)")
         u_columns = [row[1] for row in cursor.fetchall()]
@@ -368,27 +385,45 @@ def init_db():
         if "theme_preference" not in u_columns:
             cursor.execute("ALTER TABLE users ADD COLUMN theme_preference TEXT DEFAULT 'light'")
 
-        # Default Users: Arsh (Manager) and staff
-        cursor.execute("SELECT id FROM users WHERE username = 'arsh'")
-        if not cursor.fetchone():
-            cursor.execute("""
-                INSERT INTO users (name, username, password_hash, role, phone)
-                VALUES (?, ?, ?, 'manager', ?)
-            """, ("Arsh (Manager)", "arsh", generate_password_hash("arsh123"), "9876500001"))
-
-        cursor.execute("SELECT COUNT(*) as count FROM users WHERE role = 'staff'")
-        staff_count = cursor.fetchone()["count"]
-        if staff_count == 0:
-            staff_members = [
-                ("Gurpreet Singh", "gurpreet", "staff123", "9876500002"),
-                ("Simran Kaur", "simran", "staff123", "9876500003"),
-                ("Aman Sharma", "aman", "staff123", "9876500004"),
-            ]
-            for name, uname, pwd, ph in staff_members:
+        # Permanent Core Institute Accounts (guaranteed to persist across updates & deploys; never deleted)
+        core_accounts = [
+            ("arsh", "arsh", "arsh123", "manager", {
+                "can_view": 1, "can_edit": 1, "can_delete": 1, "can_restore": 1,
+                "can_import": 1, "can_export": 1, "can_manage_users": 1
+            }, "9876500001"),
+            ("Savita", "savita", "savita123", "staff", {
+                "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
+                "can_import": 0, "can_export": 0, "can_manage_users": 0
+            }, "9876500002"),
+            ("nav", "nav", "nav123", "staff", {
+                "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
+                "can_import": 0, "can_export": 0, "can_manage_users": 0
+            }, "9876500003"),
+            ("arshdeep", "arshdeep", "arshdeep123", "staff", {
+                "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
+                "can_import": 0, "can_export": 0, "can_manage_users": 0
+            }, "9876500004"),
+            ("pardeep", "pardeep", "pardeep123", "staff", {
+                "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
+                "can_import": 0, "can_export": 0, "can_manage_users": 0
+            }, "9876500005"),
+            ("arju", "arju", "arju123", "staff", {
+                "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
+                "can_import": 0, "can_export": 0, "can_manage_users": 0
+            }, "9876500006"),
+            ("mandeep", "mandeep", "mandeep123", "staff", {
+                "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
+                "can_import": 0, "can_export": 0, "can_manage_users": 0
+            }, "9876500007"),
+        ]
+        for c_name, c_uname, c_pwd, c_role, c_perms, c_phone in core_accounts:
+            cursor.execute("SELECT id FROM users WHERE LOWER(TRIM(username)) = LOWER(?)", (c_uname,))
+            existing_u = cursor.fetchone()
+            if not existing_u:
                 cursor.execute("""
-                    INSERT INTO users (name, username, password_hash, role, phone)
-                    VALUES (?, ?, ?, 'staff', ?)
-                """, (name, uname, generate_password_hash(pwd), ph))
+                    INSERT INTO users (name, username, password_hash, role, phone, is_active, permissions)
+                    VALUES (?, ?, ?, ?, ?, 1, ?)
+                """, (c_name, c_uname, generate_password_hash(c_pwd), c_role, c_phone, json.dumps(c_perms)))
 
         # Real-time Auto-Sync Tracking Table
         cursor.execute("""
@@ -411,6 +446,7 @@ def init_db():
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_certs_code ON certificates(learner_code);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_certs_approval ON certificates(approval_status);")
         cursor.execute("CREATE INDEX IF NOT EXISTS idx_certs_status ON certificates(status);")
+        cursor.execute("CREATE INDEX IF NOT EXISTS idx_edit_req_status ON pending_edit_requests(status);")
 
         # One-time initial seed of uploaded certificate list (if not already seeded)
         cursor.execute("SELECT value FROM settings WHERE key = 'cert_seed_v1_done'")
@@ -464,7 +500,7 @@ def init_db():
 try:
     init_db()
 except Exception as _e:
-    pass
+    print(f"Database init warning: {_e}")
 
 
 def bump_sync_version():
@@ -480,6 +516,8 @@ def bump_sync_version():
 
 
 # Permission Constants & RBAC Helpers
+PERMANENT_CORE_USERNAMES = {"arsh", "savita", "nav", "arshdeep", "pardeep", "arju", "mandeep"}
+
 ALL_PERMISSIONS = {
     "can_view": 1,
     "can_edit": 1,
@@ -1509,13 +1547,15 @@ def staff_stats():
         cursor.execute("SELECT COUNT(*) FROM certificates WHERE COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND status = 'ARRIVED'")
         pending_handover_certificates = cursor.fetchone()[0]
 
-        # Pending submissions waiting for admin approval (for this staff user)
+        # Pending submissions & edit requests waiting for admin approval (for this staff user)
         cursor.execute("SELECT COUNT(*) FROM leads WHERE created_by = ? AND approval_status = 'PENDING' AND (is_deleted = 0 OR is_deleted IS NULL)", (user_id,))
         my_p_leads = cursor.fetchone()[0]
         cursor.execute("SELECT COUNT(*) FROM certificates WHERE created_by = ? AND approval_status = 'PENDING'", (user_id,))
         my_p_certs = cursor.fetchone()[0]
         cursor.execute("SELECT COUNT(*) FROM exam_students WHERE created_by = ? AND approval_status = 'PENDING'", (user_id,))
         my_p_exams = cursor.fetchone()[0]
+        cursor.execute("SELECT COUNT(*) FROM pending_edit_requests WHERE requested_by = ? AND status = 'PENDING'", (user_id,))
+        my_p_edits = cursor.fetchone()[0]
 
         return jsonify({
             "total_leads": total_shared_leads,
@@ -1534,7 +1574,7 @@ def staff_stats():
             "current_exam_month": curr_m_code,
             "total_certificates": total_certificates,
             "pending_handover_certificates": pending_handover_certificates,
-            "my_pending_submissions": my_p_leads + my_p_certs + my_p_exams
+            "my_pending_submissions": my_p_leads + my_p_certs + my_p_exams + my_p_edits
         })
 
 
@@ -1673,7 +1713,9 @@ def manager_stats():
         p_certs = cursor.fetchone()[0]
         cursor.execute("SELECT COUNT(*) FROM exam_students WHERE approval_status = 'PENDING'")
         p_exams = cursor.fetchone()[0]
-        pending_approvals_count = p_leads + p_certs + p_exams
+        cursor.execute("SELECT COUNT(*) FROM pending_edit_requests WHERE status = 'PENDING'")
+        p_edits = cursor.fetchone()[0]
+        pending_approvals_count = p_leads + p_certs + p_exams + p_edits
 
         return jsonify({
             "total_leads": total_admitted_students,
@@ -1916,6 +1958,43 @@ def manager_update_lead_photo(lead_id):
     })
 
 
+def _apply_lead_edit(cursor, lead_id, data):
+    """Validate and apply profile field updates (and optional photo) to a student or enquiry row."""
+    name = (data.get("name") or "").strip()
+    father_name = (data.get("father_name") or "").strip()
+    phone = (data.get("phone") or "").strip()
+    alt_phone = (data.get("alt_phone") or "").strip()
+    course = (data.get("course") or "").strip()
+    batch = (data.get("batch") or "").strip()
+    city = (data.get("city") or "").strip()
+    if not name or not phone:
+        return False, "", "Student Name and Primary Phone are required", 400
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    photo_sql = ""
+    params = [name, father_name, phone, alt_phone, course, batch, city]
+    if "source" in data:
+        photo_sql += ", source = ?"
+        params.append((data.get("source") or "").strip())
+    if "notes" in data:
+        photo_sql += ", notes = ?"
+        params.append((data.get("notes") or "").strip())
+    if "photo" in data:
+        photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
+        if photo_err:
+            return False, "", photo_err, 400
+        photo_sql += ", photo = ?"
+        params.append(photo_clean or "")
+
+    params.extend([now_str, lead_id])
+    cursor.execute(f"""
+        UPDATE leads
+        SET name = ?, father_name = ?, phone = ?, alt_phone = ?, course = ?, batch = ?, city = ?{photo_sql}, updated_at = ?
+        WHERE id = ?
+    """, params)
+    return True, name, None, 200
+
+
 @app.route("/api/manager/leads/<int:lead_id>", methods=["GET", "POST", "DELETE"])
 @manager_required
 def manager_manage_lead(lead_id):
@@ -1949,34 +2028,9 @@ def manager_manage_lead(lead_id):
         if request.method == "POST":
             if not user_has_permission("can_edit"):
                 return jsonify({"error": "Permission Denied: You do not have 'can_edit' permission to edit records."}), 403
-            data = request.json or {}
-            name = data.get("name", "").strip()
-            father_name = data.get("father_name", "").strip()
-            phone = data.get("phone", "").strip()
-            alt_phone = data.get("alt_phone", "").strip()
-            course = data.get("course", "").strip()
-            batch = data.get("batch", "").strip()
-            city = data.get("city", "").strip()
-
-            if not name or not phone:
-                return jsonify({"error": "Student Name and Primary Phone are required"}), 400
-
-            now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            if "photo" in data:
-                photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
-                if photo_err:
-                    return jsonify({"error": photo_err}), 400
-                cursor.execute("""
-                    UPDATE leads
-                    SET name = ?, father_name = ?, phone = ?, alt_phone = ?, course = ?, batch = ?, city = ?, photo = ?, updated_at = ?
-                    WHERE id = ?
-                """, (name, father_name, phone, alt_phone, course, batch, city, photo_clean or "", now_str, lead_id))
-            else:
-                cursor.execute("""
-                    UPDATE leads
-                    SET name = ?, father_name = ?, phone = ?, alt_phone = ?, course = ?, batch = ?, city = ?, updated_at = ?
-                    WHERE id = ?
-                """, (name, father_name, phone, alt_phone, course, batch, city, now_str, lead_id))
+            ok, name, err_msg, code = _apply_lead_edit(cursor, lead_id, request.json or {})
+            if not ok:
+                return jsonify({"error": err_msg}), code
             conn.commit()
             bump_sync_version()
             return jsonify({"success": True, "message": f"Student '{name}' details updated successfully!"})
@@ -2075,6 +2129,8 @@ def manager_delete_staff(staff_id):
 
         if target["username"] == "arsh" or target["id"] == 1:
             return jsonify({"error": "Super Admin account (Arsh) cannot be deleted!"}), 403
+        if (target["username"] or "").strip().lower() in PERMANENT_CORE_USERNAMES:
+            return jsonify({"error": f"Permanent staff account '{target['username']}' cannot be deleted."}), 403
 
         cursor.execute("DELETE FROM users WHERE id = ?", (staff_id,))
         cursor.execute("UPDATE leads SET assigned_to = NULL WHERE assigned_to = ?", (staff_id,))
@@ -3383,57 +3439,87 @@ def add_exam_student():
     return jsonify({"success": True, "message": f"Student '{student_name}' added to {month_name} exam list!"})
 
 
-@app.route("/api/exams/students/<int:student_id>/update", methods=["POST", "PUT"])
-@manager_required
-def update_exam_student(student_id):
-    data = request.json or {}
-    student_name = data.get("student_name", "").strip()
-    father_name = data.get("father_name", "").strip()
-    phone = data.get("phone", "").strip()
-    alt_phone = data.get("alt_phone", "").strip()
-    course = data.get("course", "").strip()
-    batch = data.get("batch", "").strip()
-    learner_code = data.get("learner_code", "").strip()
-    remarks = data.get("remarks", "").strip()
+def _apply_exam_student_edit(cursor, student_id, data):
+    """Validate and apply updates to an existing exam_students row."""
+    student_name = (data.get("student_name") or "").strip()
+    father_name = (data.get("father_name") or "").strip()
+    phone = (data.get("phone") or "").strip()
+    alt_phone = (data.get("alt_phone") or "").strip()
+    course = (data.get("course") or "").strip()
+    batch = (data.get("batch") or "").strip()
+    learner_code = (data.get("learner_code") or "").strip()
+    remarks = (data.get("remarks") or "").strip()
 
     if not student_name or not phone:
-        return jsonify({"error": "Student Name and Phone Number are required."}), 400
+        return False, "", "Student Name and Phone Number are required.", 400
 
+    cursor.execute("SELECT id, month_code FROM exam_students WHERE id = ?", (student_id,))
+    row = cursor.fetchone()
+    if not row:
+        return False, "", "Exam student record not found.", 404
+
+    start_date, end_date, combined_display, err = resolve_exam_dates(
+        data.get("exam_start_date"),
+        data.get("exam_end_date"),
+        data.get("exam_date", ""),
+        cursor=cursor,
+        month_code=row["month_code"]
+    )
+    if err:
+        return False, "", err, 400
+
+    cursor.execute("""
+        UPDATE exam_students
+        SET student_name = ?,
+            father_name = ?,
+            phone = ?,
+            alt_phone = ?,
+            course = ?,
+            batch = ?,
+            learner_code = ?,
+            exam_date = ?,
+            exam_start_date = ?,
+            exam_end_date = ?,
+            remarks = ?
+        WHERE id = ?
+    """, (student_name, father_name, phone, alt_phone, course, batch, learner_code, combined_display, start_date, end_date, remarks, student_id))
+    return True, student_name, None, 200
+
+
+@app.route("/api/exams/students/<int:student_id>/update", methods=["POST", "PUT"])
+@login_required
+def update_exam_student(student_id):
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
+    data = request.json or {}
+    if session.get("role") == "manager" and not user_has_permission("can_edit"):
+        return jsonify({"error": "Permission Denied: View-only manager cannot edit records."}), 403
+
+    is_admin = is_real_manager_session()
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT id, month_code FROM exam_students WHERE id = ?", (student_id,))
-        row = cursor.fetchone()
-        if not row:
-            return jsonify({"error": "Exam student record not found."}), 404
+        if not is_admin:
+            req_id, err_msg, code = _submit_staff_edit_request(
+                cursor, "exam", student_id, data,
+                session.get("user_id"), session.get("name") or session.get("username") or "Staff"
+            )
+            if err_msg:
+                return jsonify({"error": err_msg}), code
+            conn.commit()
+            bump_sync_version()
+            return jsonify({
+                "success": True,
+                "pending_approval": True,
+                "request_id": req_id,
+                "message": "Exam edit submitted! Changes will apply after Admin approves."
+            })
 
-        start_date, end_date, combined_display, err = resolve_exam_dates(
-            data.get("exam_start_date"),
-            data.get("exam_end_date"),
-            data.get("exam_date", ""),
-            cursor=cursor,
-            month_code=row["month_code"]
-        )
-        if err:
-            return jsonify({"error": err}), 400
-
-        cursor.execute("""
-            UPDATE exam_students
-            SET student_name = ?,
-                father_name = ?,
-                phone = ?,
-                alt_phone = ?,
-                course = ?,
-                batch = ?,
-                learner_code = ?,
-                exam_date = ?,
-                exam_start_date = ?,
-                exam_end_date = ?,
-                remarks = ?
-            WHERE id = ?
-        """, (student_name, father_name, phone, alt_phone, course, batch, learner_code, combined_display, start_date, end_date, remarks, student_id))
+        ok, student_name, err_msg, code = _apply_exam_student_edit(cursor, student_id, data)
+        if not ok:
+            return jsonify({"error": err_msg}), code
         conn.commit()
     bump_sync_version()
-    return jsonify({"success": True, "message": f"Exam details updated for '{student_name}'!"})
+    return jsonify({"success": True, "pending_approval": False, "message": f"Exam details updated for '{student_name}'!"})
 
 
 @app.route("/api/exams/students/add-from-leads", methods=["POST"])
@@ -3888,15 +3974,14 @@ def reset_certificate_status(cert_id):
     return jsonify({"success": True, "message": "Certificate status reset to Arrived (Pending Collection)."})
 
 
-@app.route("/api/certificates/<int:cert_id>/update", methods=["POST", "PUT"])
-@manager_required
-def update_certificate(cert_id):
-    if not is_real_manager_session():
-        return jsonify({"error": "Only Admin can edit certificate records."}), 403
-    data = request.json or {}
+def _apply_certificate_edit(cursor, cert_id, data):
+    """Validate and apply updates to an existing certificate record."""
     student_name = (data.get("student_name") or "").strip()
     if not student_name:
-        return jsonify({"error": "Student Name is required."}), 400
+        return False, "", "Student Name is required.", 400
+    cursor.execute("SELECT id FROM certificates WHERE id = ?", (cert_id,))
+    if not cursor.fetchone():
+        return False, "", "Certificate record not found.", 404
     try:
         total_certs = max(1, int(data.get("total_certificates") or 1))
     except (ValueError, TypeError):
@@ -3910,30 +3995,62 @@ def update_certificate(cert_id):
     admission_batch = (data.get("admission_batch") or "").strip()
     remarks = (data.get("remarks") or "").strip()
 
+    linked_id, linked_phone = _link_lead_for_cert(cursor, learner_code, student_name, father_name)
+    cursor.execute("""
+        UPDATE certificates
+        SET student_id = COALESCE(?, student_id),
+            learner_code = ?,
+            student_name = ?,
+            father_name = ?,
+            phone = ?,
+            course = ?,
+            course_name = ?,
+            total_certificates = ?,
+            admission_batch = ?,
+            remarks = ?,
+            updated_at = ?
+        WHERE id = ?
+    """, (
+        linked_id, learner_code, student_name, father_name, phone or linked_phone,
+        course, course_name, total_certs, admission_batch, remarks, now_str, cert_id
+    ))
+    return True, student_name, None, 200
+
+
+@app.route("/api/certificates/<int:cert_id>/update", methods=["POST", "PUT"])
+@login_required
+def update_certificate(cert_id):
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
+    if session.get("role") == "manager" and not user_has_permission("can_edit"):
+        return jsonify({"error": "Permission Denied: View-only manager cannot edit certificate records."}), 403
+    data = request.json or {}
+    is_admin = is_real_manager_session()
+
     with get_db() as conn:
         cursor = conn.cursor()
-        linked_id, linked_phone = _link_lead_for_cert(cursor, learner_code, student_name, father_name)
-        cursor.execute("""
-            UPDATE certificates
-            SET student_id = COALESCE(?, student_id),
-                learner_code = ?,
-                student_name = ?,
-                father_name = ?,
-                phone = ?,
-                course = ?,
-                course_name = ?,
-                total_certificates = ?,
-                admission_batch = ?,
-                remarks = ?,
-                updated_at = ?
-            WHERE id = ?
-        """, (
-            linked_id, learner_code, student_name, father_name, phone or linked_phone,
-            course, course_name, total_certs, admission_batch, remarks, now_str, cert_id
-        ))
+        if not is_admin:
+            req_id, err_msg, code = _submit_staff_edit_request(
+                cursor, "certificate", cert_id, data,
+                session.get("user_id"), session.get("name") or session.get("username") or "Staff"
+            )
+            if err_msg:
+                return jsonify({"error": err_msg}), code
+            conn.commit()
+            bump_sync_version()
+            return jsonify({
+                "success": True,
+                "pending_approval": True,
+                "request_id": req_id,
+                "message": "Certificate edit submitted! Changes will publish after Admin approves."
+            })
+
+        ok, student_name, err_msg, code = _apply_certificate_edit(cursor, cert_id, data)
+        if not ok:
+            return jsonify({"error": err_msg}), code
         conn.commit()
     bump_sync_version()
-    return jsonify({"success": True, "message": f"Certificate updated for '{student_name}'!"})
+    return jsonify({"success": True, "pending_approval": False, "message": f"Certificate updated for '{student_name}'!"})
 
 
 def _delete_certificates_by_ids(cursor, raw_ids, deleted_by=""):
@@ -4093,6 +4210,222 @@ def import_certificates():
         return jsonify({"error": f"Certificate import failed: {str(e)}"}), 500
 
 
+_EDIT_DIFF_FIELDS = {
+    "lead": [
+        ("name", "Name"), ("father_name", "Father"), ("phone", "Phone"),
+        ("alt_phone", "Alt Phone"), ("course", "Course"), ("batch", "Batch"), ("city", "City")
+    ],
+    "enquiry": [
+        ("name", "Name"), ("father_name", "Father"), ("phone", "Phone"),
+        ("alt_phone", "Alt Phone"), ("course", "Course"), ("city", "City"),
+        ("source", "Source"), ("notes", "Notes")
+    ],
+    "certificate": [
+        ("student_name", "Student"), ("father_name", "Father"), ("learner_code", "Code"),
+        ("phone", "Phone"), ("course", "Course"), ("course_name", "Certificate"),
+        ("total_certificates", "Qty"), ("admission_batch", "Batch"), ("remarks", "Remarks")
+    ],
+    "exam": [
+        ("student_name", "Student"), ("father_name", "Father"), ("phone", "Phone"),
+        ("learner_code", "Code"), ("course", "Course"), ("exam_start_date", "Start"),
+        ("exam_end_date", "End"), ("remarks", "Remarks")
+    ],
+}
+
+_EDIT_LABEL_MAP = {
+    "lead": "Student Record",
+    "enquiry": "Enquiry",
+    "certificate": "Certificate",
+    "exam": "Exam Student",
+}
+
+
+def _fetch_target_for_edit(cursor, item_type, target_id):
+    if item_type in ("lead", "enquiry"):
+        cursor.execute("""
+            SELECT * FROM leads
+            WHERE id = ? AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'
+        """, (target_id,))
+        row = cursor.fetchone()
+        if not row:
+            return None, item_type
+        actual_type = "enquiry" if (row["record_type"] or "").lower() == "enquiry" else "lead"
+        return dict(row), actual_type
+    if item_type == "certificate":
+        cursor.execute("SELECT * FROM certificates WHERE id = ? AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (target_id,))
+        r = cursor.fetchone()
+        return (dict(r) if r else None), "certificate"
+    if item_type == "exam":
+        cursor.execute("SELECT * FROM exam_students WHERE id = ? AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (target_id,))
+        r = cursor.fetchone()
+        return (dict(r) if r else None), "exam"
+    return None, item_type
+
+
+def _apply_edit_by_type(cursor, item_type, target_id, data):
+    if item_type in ("lead", "enquiry"):
+        return _apply_lead_edit(cursor, target_id, data)
+    if item_type == "certificate":
+        return _apply_certificate_edit(cursor, target_id, data)
+    if item_type == "exam":
+        return _apply_exam_student_edit(cursor, target_id, data)
+    return False, "", "Unknown edit type.", 400
+
+
+def _submit_staff_edit_request(cursor, item_type, target_id, data, user_id, user_name):
+    """Validate proposed edits from staff, build field diff, and queue in pending_edit_requests."""
+    itype = (item_type or "").strip().lower()
+    if itype not in _EDIT_DIFF_FIELDS:
+        return None, "Invalid record type for edit.", 400
+
+    existing, itype = _fetch_target_for_edit(cursor, itype, target_id)
+    if not existing:
+        return None, "Published record not found or already deleted.", 404
+
+    proposed = {}
+    changes = []
+
+    if itype in ("lead", "enquiry"):
+        if not (data.get("name") or "").strip() or not (data.get("phone") or "").strip():
+            return None, "Student Name and Primary Phone are required.", 400
+    elif itype == "certificate":
+        if not (data.get("student_name") or "").strip():
+            return None, "Student Name is required.", 400
+    elif itype == "exam":
+        if not (data.get("student_name") or "").strip() or not (data.get("phone") or "").strip():
+            return None, "Student Name and Phone Number are required.", 400
+        _, _, _, err = resolve_exam_dates(
+            data.get("exam_start_date"),
+            data.get("exam_end_date"),
+            data.get("exam_date", ""),
+            cursor=cursor,
+            month_code=existing.get("month_code")
+        )
+        if err:
+            return None, err, 400
+
+    for key, label in _EDIT_DIFF_FIELDS[itype]:
+        raw_new = data[key] if key in data else existing.get(key, "")
+        if key == "total_certificates":
+            try:
+                new_val = max(1, int(raw_new or 1))
+            except (ValueError, TypeError):
+                new_val = 1
+            old_val = int(existing.get(key) or 1)
+            proposed[key] = new_val
+            if new_val != old_val:
+                changes.append(f"{label}: {old_val} -> {new_val}")
+        else:
+            new_str = str(raw_new or "").strip()
+            old_str = str(existing.get(key) or "").strip()
+            proposed[key] = new_str
+            if new_str != old_str:
+                changes.append(f"{label}: {old_str or 'Empty'} -> {new_str or 'Empty'}")
+
+    if itype in ("lead", "enquiry") and "photo" in data:
+        photo_clean, photo_err = normalize_photo_data_url(data.get("photo"))
+        if photo_err:
+            return None, photo_err, 400
+        old_photo = existing.get("photo") or ""
+        if (photo_clean or "") != old_photo:
+            proposed["photo"] = photo_clean or ""
+            changes.append("Photo Updated" if photo_clean else "Photo Removed")
+
+    if not changes:
+        return None, "No changes detected to submit.", 400
+
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    diff_text = " | ".join(changes[:6])
+    if len(changes) > 6:
+        diff_text += f" (+{len(changes) - 6} more)"
+
+    cursor.execute("""
+        INSERT INTO pending_edit_requests (
+            item_type, target_id, proposed_data, summary_diff, status,
+            requested_by, requested_by_name, requested_at
+        ) VALUES (?, ?, ?, ?, 'PENDING', ?, ?, ?)
+    """, (itype, target_id, json.dumps(proposed), diff_text, user_id, user_name, now_str))
+    return cursor.lastrowid, None, 200
+
+
+@app.route("/api/staff/records/lead/<int:lead_id>", methods=["GET"])
+@login_required
+def staff_get_editable_lead(lead_id):
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT id, record_type, name, father_name, phone, alt_phone, course, batch, city, source, notes, photo, updated_at
+            FROM leads
+            WHERE id = ? AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'
+        """, (lead_id,))
+        row = cursor.fetchone()
+        if not row:
+            return jsonify({"error": "Record not found"}), 404
+    return jsonify({"lead": attach_photo_meta(dict(row))})
+
+
+@app.route("/api/staff/records/edit", methods=["POST"])
+@login_required
+def submit_record_edit():
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
+    if session.get("role") == "manager" and not user_has_permission("can_edit"):
+        return jsonify({"error": "Permission Denied: View-only manager cannot edit records."}), 403
+
+    data = request.json or {}
+    item_type = (data.get("item_type") or "").strip().lower()
+    try:
+        target_id = int(data.get("target_id"))
+    except (ValueError, TypeError):
+        return jsonify({"error": "Valid record ID is required."}), 400
+
+    is_admin = is_real_manager_session()
+    with get_db() as conn:
+        cursor = conn.cursor()
+        if is_admin:
+            ok, label_name, err_msg, code = _apply_edit_by_type(cursor, item_type, target_id, data)
+            if not ok:
+                return jsonify({"error": err_msg}), code
+            conn.commit()
+            bump_sync_version()
+            return jsonify({"success": True, "pending_approval": False, "message": f"Updated '{label_name}' successfully!"})
+
+        req_id, err_msg, code = _submit_staff_edit_request(
+            cursor, item_type, target_id, data,
+            session.get("user_id"), session.get("name") or session.get("username") or "Staff"
+        )
+        if err_msg:
+            return jsonify({"error": err_msg}), code
+        conn.commit()
+    bump_sync_version()
+    return jsonify({
+        "success": True,
+        "pending_approval": True,
+        "request_id": req_id,
+        "message": "Edit submitted! Changes will be published once approved by Admin."
+    })
+
+
+@app.route("/api/manager/approvals/edit-photo/<int:req_id>", methods=["GET"])
+@manager_required
+def get_pending_edit_photo(req_id):
+    if not is_real_manager_session():
+        return jsonify({"error": "Admin access required."}), 403
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT proposed_data FROM pending_edit_requests WHERE id = ?", (req_id,))
+        row = cursor.fetchone()
+    if not row:
+        return jsonify({"error": "Edit request not found"}), 404
+    try:
+        proposed = json.loads(row["proposed_data"] or "{}")
+    except Exception:
+        proposed = {}
+    return _serve_data_url_image(proposed.get("photo", ""))
+
+
 # -------------------------------------------------------------
 # UNIVERSAL ADMIN APPROVAL QUEUE & STAFF SUBMISSIONS APIS
 # -------------------------------------------------------------
@@ -4119,7 +4452,7 @@ def get_pending_approvals():
             is_enq = (d.get("record_type") == "enquiry")
             items.append({
                 "item_type": "enquiry" if is_enq else "lead",
-                "type_label": "Enquiry" if is_enq else "Student Record",
+                "type_label": "New Enquiry" if is_enq else "New Student",
                 "id": d["id"],
                 "title": d["name"],
                 "subtitle": f"Father: {d.get('father_name') or '--'} | Phone: {d.get('phone') or '--'}",
@@ -4142,7 +4475,7 @@ def get_pending_approvals():
             d = dict(r)
             items.append({
                 "item_type": "certificate",
-                "type_label": "Certificate",
+                "type_label": "New Certificate",
                 "id": d["id"],
                 "title": d["student_name"],
                 "subtitle": f"Father: {d.get('father_name') or '--'} | Code: {d.get('learner_code') or '--'}",
@@ -4165,7 +4498,7 @@ def get_pending_approvals():
             d = dict(r)
             items.append({
                 "item_type": "exam",
-                "type_label": "Exam Student",
+                "type_label": "New Exam Student",
                 "id": d["id"],
                 "title": d["student_name"],
                 "subtitle": f"Father: {d.get('father_name') or '--'} | Phone: {d.get('phone') or '--'}",
@@ -4174,6 +4507,37 @@ def get_pending_approvals():
                 "created_at": d.get("created_at") or "",
                 "has_photo": False,
                 "photo_url": ""
+            })
+
+        # 4. Pending Edit Requests (from Staff edits to existing records)
+        cursor.execute("""
+            SELECT id, item_type, target_id, proposed_data, summary_diff, requested_by_name, requested_at
+            FROM pending_edit_requests
+            WHERE status = 'PENDING'
+            ORDER BY id DESC
+        """)
+        for r in cursor.fetchall():
+            d = dict(r)
+            try:
+                prop = json.loads(d.get("proposed_data") or "{}")
+            except Exception:
+                prop = {}
+            base_t = d["item_type"]
+            rec_title = prop.get("name") or prop.get("student_name") or f"Record #{d['target_id']}"
+            rec_phone = prop.get("phone") or prop.get("learner_code") or "--"
+            has_new_photo = bool(prop.get("photo"))
+            items.append({
+                "item_type": f"edit_{base_t}",
+                "type_label": f"Edit • {_EDIT_LABEL_MAP.get(base_t, base_t.title())}",
+                "id": d["id"],
+                "target_id": d["target_id"],
+                "title": rec_title,
+                "subtitle": f"Existing #{d['target_id']} • Phone/Code: {rec_phone}",
+                "details": d.get("summary_diff") or "Requested edits",
+                "created_by_name": d.get("requested_by_name") or "Staff",
+                "created_at": d.get("requested_at") or "",
+                "has_photo": has_new_photo,
+                "photo_url": f"/api/manager/approvals/edit-photo/{d['id']}" if has_new_photo else ""
             })
 
     return jsonify({"success": True, "total": len(items), "approvals": items})
@@ -4208,12 +4572,47 @@ def action_pending_approvals():
         cursor = conn.cursor()
         for it in items:
             itype = (it.get("item_type") or "").strip().lower()
-            tbl = table_map.get(itype)
-            if not tbl:
-                continue
             try:
                 rec_id = int(it.get("id"))
             except (ValueError, TypeError):
+                continue
+
+            if itype.startswith("edit_"):
+                base_type = itype[5:]
+                cursor.execute(
+                    "SELECT id, item_type, target_id, proposed_data FROM pending_edit_requests WHERE id = ? AND item_type = ? AND status = 'PENDING'",
+                    (rec_id, base_type)
+                )
+                req_row = cursor.fetchone()
+                if not req_row:
+                    continue
+                if action == "approve":
+                    try:
+                        prop_data = json.loads(req_row["proposed_data"] or "{}")
+                    except Exception:
+                        prop_data = {}
+                    ok, _, err_msg, _ = _apply_edit_by_type(cursor, base_type, req_row["target_id"], prop_data)
+                    if not ok:
+                        cursor.execute(
+                            "UPDATE pending_edit_requests SET status = 'REJECTED', reviewed_by = ?, reviewed_at = ? WHERE id = ?",
+                            (admin_name, now_str, rec_id)
+                        )
+                        continue
+                    cursor.execute(
+                        "UPDATE pending_edit_requests SET status = 'APPROVED', reviewed_by = ?, reviewed_at = ? WHERE id = ?",
+                        (admin_name, now_str, rec_id)
+                    )
+                    processed += 1
+                else:
+                    cursor.execute(
+                        "UPDATE pending_edit_requests SET status = 'REJECTED', reviewed_by = ?, reviewed_at = ? WHERE id = ?",
+                        (admin_name, now_str, rec_id)
+                    )
+                    processed += cursor.rowcount
+                continue
+
+            tbl = table_map.get(itype)
+            if not tbl:
                 continue
             if action == "approve":
                 cursor.execute(
@@ -4243,7 +4642,7 @@ def get_staff_my_submissions():
         ):
             d = dict(r)
             items.append({
-                "type_label": "Enquiry" if d["record_type"] == "enquiry" else "Student Record",
+                "type_label": "New Enquiry" if d["record_type"] == "enquiry" else "New Student",
                 "title": d["name"],
                 "details": f"{d.get('phone') or ''} • {d.get('course') or ''}",
                 "created_at": d.get("created_at") or ""
@@ -4254,7 +4653,7 @@ def get_staff_my_submissions():
         ):
             d = dict(r)
             items.append({
-                "type_label": "Certificate",
+                "type_label": "New Certificate",
                 "title": d["student_name"],
                 "details": f"{d.get('learner_code') or ''} • {d.get('course_name') or ''}",
                 "created_at": d.get("created_at") or ""
@@ -4265,10 +4664,26 @@ def get_staff_my_submissions():
         ):
             d = dict(r)
             items.append({
-                "type_label": "Exam Student",
+                "type_label": "New Exam Student",
                 "title": d["student_name"],
                 "details": f"{d.get('month_name') or ''} • {d.get('course') or ''}",
                 "created_at": d.get("created_at") or ""
+            })
+        for r in cursor.execute(
+            "SELECT id, item_type, target_id, proposed_data, summary_diff, requested_at FROM pending_edit_requests WHERE requested_by = ? AND status = 'PENDING' ORDER BY id DESC",
+            (user_id,)
+        ):
+            d = dict(r)
+            try:
+                prop = json.loads(d.get("proposed_data") or "{}")
+            except Exception:
+                prop = {}
+            base_t = d["item_type"]
+            items.append({
+                "type_label": f"Edit • {_EDIT_LABEL_MAP.get(base_t, base_t.title())}",
+                "title": prop.get("name") or prop.get("student_name") or f"Record #{d['target_id']}",
+                "details": d.get("summary_diff") or "Pending edits",
+                "created_at": d.get("requested_at") or ""
             })
     return jsonify({"success": True, "total": len(items), "submissions": items})
 
@@ -4279,8 +4694,8 @@ if __name__ == "__main__":
     print("================================================================")
     print(" FOCUS INSTITUTE - STUDENT CALLING & CRM PORTAL")
     print(f" Server running at: http://127.0.0.1:{port}")
-    print(" Manager Login: arsh / arsh123")
-    print(" Staff Logins:  gurpreet / staff123, simran / staff123, aman / staff123")
-    print(" Staff Privacy: Restricted to 6 Fields (Name, Father, Phones, Course, Batch, Address)")
+    print(" Admin Login:   arsh / arsh123")
+    print(" Owner Preview: savita / savita123")
+    print(" Staff Logins:  nav / arshdeep / pardeep / arju / mandeep")
     print("================================================================")
     app.run(host="0.0.0.0", port=port, debug=False)
