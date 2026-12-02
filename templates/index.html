@@ -2415,16 +2415,21 @@
 
 
 
-  <!-- EDIT ADMITTED STUDENT MODAL (ADMIN ONLY) -->
+  <!-- EDIT STUDENT / ENQUIRY MODAL (DIRECT FOR ADMIN, APPROVAL QUEUE FOR STAFF) -->
   <div id="editStudentModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden">
-      <div class="bg-indigo-900 text-white p-5 flex items-center justify-between">
-        <h3 class="text-base font-bold">Edit Student</h3>
+    <div class="bg-white rounded-3xl max-w-lg w-full shadow-2xl border border-slate-100 overflow-hidden max-h-[92vh] flex flex-col">
+      <div class="bg-indigo-900 text-white p-5 flex items-center justify-between shrink-0">
+        <h3 class="text-base font-bold" id="editStudentModalTitle">Edit Student</h3>
         <button onclick="closeModal('editStudentModal')" class="text-slate-300 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
       </div>
 
-      <form onsubmit="handleEditStudentSubmit(event)" class="p-6 space-y-3 text-xs">
+      <form onsubmit="handleEditStudentSubmit(event)" class="p-6 space-y-3 text-xs overflow-y-auto custom-scrollbar">
+        <div id="editStudentApprovalNotice" class="hidden px-3 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 font-semibold text-[11px] flex items-center gap-2">
+          <i data-lucide="clock" class="w-4 h-4 shrink-0"></i>
+          <span>Your changes go to Admin for approval before updating the live record.</span>
+        </div>
         <input type="hidden" id="editStudentId" />
+        <input type="hidden" id="editStudentRecordType" value="lead" />
         <div class="flex items-center gap-3.5 p-3 rounded-2xl bg-slate-50 border border-slate-200">
           <div id="editStudentPhotoPreview" class="w-16 h-16 rounded-2xl bg-indigo-100 text-indigo-700 flex items-center justify-center font-black text-xl overflow-hidden border border-slate-200 shrink-0">
             <i data-lucide="user" class="w-7 h-7"></i>
@@ -2467,7 +2472,7 @@
             <label class="block font-bold text-slate-700 mb-1">Course</label>
             <input type="text" id="editStudentCourse" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500" />
           </div>
-          <div>
+          <div id="editStudentBatchGroup">
             <label class="block font-bold text-slate-700 mb-1">Batch</label>
             <input type="text" id="editStudentBatch" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500" />
           </div>
@@ -2478,11 +2483,30 @@
           <input type="text" id="editStudentCity" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500" />
         </div>
 
+        <div id="editStudentEnqExtras" class="hidden space-y-2.5 pt-1">
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Inquiry Source</label>
+            <select id="editStudentSource" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500">
+              <option value="Walk-in Center">Walk-in Center</option>
+              <option value="Phone Call">Phone Call</option>
+              <option value="Facebook / Instagram">Facebook / Instagram</option>
+              <option value="Student Reference">Student Reference</option>
+              <option value="Website">Website</option>
+              <option value="Pamphlet / Hoarding">Pamphlet / Banner</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div>
+            <label class="block font-bold text-slate-700 mb-1">Initial Notes / Requirements</label>
+            <textarea id="editStudentNotes" rows="2" class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500"></textarea>
+          </div>
+        </div>
+
         <div class="pt-2 flex items-center justify-end gap-2">
           <button type="button" onclick="closeModal('editStudentModal')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition">
             Cancel
           </button>
-          <button type="submit" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow transition">
+          <button type="submit" id="editStudentSubmitBtn" class="px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow transition">
             Save Changes
           </button>
         </div>
@@ -3513,7 +3537,8 @@
           addLeadModal: 'addLeadApprovalNotice',
           addEnquiryModal: 'addEnqApprovalNotice',
           addExamStudentModal: 'addExamApprovalNotice',
-          certificateFormModal: 'certApprovalNotice'
+          certificateFormModal: 'certApprovalNotice',
+          editStudentModal: 'editStudentApprovalNotice'
         };
         const noticeId = noticeMap[id];
         if (noticeId) {
@@ -4229,6 +4254,7 @@
           const escapedName = (s.name || '').replace(/'/g, "\\'");
 
           const isSuper = s.is_super_admin || s.username === 'arsh';
+          const isPermanentCore = ['arsh', 'savita', 'nav', 'arshdeep', 'pardeep', 'arju', 'mandeep'].includes((s.username || '').toLowerCase());
           const roleBadge = s.role === 'manager'
             ? `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-black uppercase border border-purple-200">Admin</span>`
             : `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-black uppercase border border-blue-200">Staff</span>`;
@@ -4278,9 +4304,10 @@
               <button onclick="toggleStaffActive(${s.id})" class="px-2.5 py-1.5 rounded-xl text-xs font-bold ${s.is_active ? 'bg-slate-100 text-slate-700 hover:bg-slate-200' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'} transition">
                 ${s.is_active ? 'Inactivate' : 'Activate'}
               </button>
-              <button onclick="deleteStaffMember(${s.id}, '${escapedName}')" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 transition" title="Delete Account">
-                Delete
-              </button>
+              ${isPermanentCore
+                ? `<span class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200" title="Protected permanent staff account">Permanent</span>`
+                : `<button onclick="deleteStaffMember(${s.id}, '${escapedName}')" class="px-2.5 py-1.5 rounded-xl text-xs font-bold bg-rose-50 text-rose-700 hover:bg-rose-100 transition" title="Delete Account">Delete</button>`
+              }
             `;
           }
 
@@ -4469,6 +4496,12 @@
               <button onclick="openEnquiryCallModalFromObj(${JSON.stringify(eq).replace(/"/g, '&quot;')})" class="px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold rounded-lg transition text-[11px]">
                 Call
               </button>
+              ${(currentUser && currentUser.permissions && currentUser.permissions.can_edit)
+                ? `<button onclick="openEditStudentModal(${eq.id})" class="p-1 hover:bg-indigo-50 text-slate-500 hover:text-indigo-700 rounded-lg transition" title="Edit Enquiry">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  </button>`
+                : ''
+              }
               ${(currentUser && currentUser.permissions && currentUser.permissions.can_delete)
                 ? `<button onclick="deleteEnquiry(${eq.id}, '${escapeHtml(eq.name)}')" class="p-1 hover:bg-rose-50 text-slate-400 hover:text-rose-600 rounded-lg transition" title="Delete Inquiry Permanently">
                     <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -5194,17 +5227,21 @@
       }
     }
 
-    // Admitted Student Edit & Delete Handlers (Admin Only)
+    // Student & Enquiry Edit Handlers (Direct save for Admin, Approval Queue for Staff)
     async function openEditStudentModal(leadId) {
+      const isMgr = isRealManagerClient();
+      const fetchUrl = isMgr ? `/api/manager/leads/${leadId}` : `/api/staff/records/lead/${leadId}`;
       try {
-        const res = await fetch(`/api/manager/leads/${leadId}`);
+        const res = await fetch(fetchUrl);
         if (!res.ok) {
-          showToast('Failed to load student details', false);
+          showToast('Failed to load record details', false);
           return;
         }
         const data = await res.json();
         const l = data.lead;
+        const isEnq = (l.record_type || '').toLowerCase() === 'enquiry';
         document.getElementById('editStudentId').value = l.id;
+        document.getElementById('editStudentRecordType').value = isEnq ? 'enquiry' : 'lead';
         document.getElementById('editStudentName').value = l.name || '';
         document.getElementById('editStudentFatherName').value = l.father_name || '';
         document.getElementById('editStudentPhone').value = l.phone || '';
@@ -5212,6 +5249,32 @@
         document.getElementById('editStudentCourse').value = l.course || '';
         document.getElementById('editStudentBatch').value = l.batch || '';
         document.getElementById('editStudentCity').value = l.city || '';
+
+        const enqExtras = document.getElementById('editStudentEnqExtras');
+        const batchGroup = document.getElementById('editStudentBatchGroup');
+        if (enqExtras) {
+          if (isEnq) enqExtras.classList.remove('hidden');
+          else enqExtras.classList.add('hidden');
+        }
+        if (batchGroup) {
+          if (isEnq) batchGroup.classList.add('hidden');
+          else batchGroup.classList.remove('hidden');
+        }
+        if (isEnq) {
+          const srcEl = document.getElementById('editStudentSource');
+          if (srcEl) srcEl.value = l.source || 'Walk-in Center';
+          const notesEl = document.getElementById('editStudentNotes');
+          if (notesEl) notesEl.value = l.notes || '';
+        }
+
+        const titleEl = document.getElementById('editStudentModalTitle');
+        const btnEl = document.getElementById('editStudentSubmitBtn');
+        if (titleEl) {
+          titleEl.innerText = isMgr
+            ? (isEnq ? 'Edit Enquiry' : 'Edit Student')
+            : (isEnq ? 'Edit Enquiry (Admin Approval)' : 'Edit Student (Admin Approval)');
+        }
+        if (btnEl) btnEl.innerText = isMgr ? 'Save Changes' : 'Submit Changes for Approval';
 
         editStudentPhotoChanged = false;
         const hiddenPhoto = document.getElementById('editStudentPhotoData');
@@ -5226,13 +5289,15 @@
         }
         openModal('editStudentModal');
       } catch (err) {
-        showToast('Network error while loading student details', false);
+        showToast('Network error while loading record details', false);
       }
     }
 
     async function handleEditStudentSubmit(e) {
       e.preventDefault();
+      const isMgr = isRealManagerClient();
       const leadId = document.getElementById('editStudentId').value;
+      const recordType = document.getElementById('editStudentRecordType')?.value || 'lead';
       const name = document.getElementById('editStudentName').value.trim();
       const father_name = document.getElementById('editStudentFatherName').value.trim();
       const phone = document.getElementById('editStudentPhone').value.trim();
@@ -5242,27 +5307,38 @@
       const city = document.getElementById('editStudentCity').value.trim();
 
       const payload = { name, father_name, phone, alt_phone, course, batch, city };
+      if (recordType === 'enquiry') {
+        payload.source = document.getElementById('editStudentSource')?.value || 'Walk-in Center';
+        payload.notes = document.getElementById('editStudentNotes')?.value.trim() || '';
+      }
       if (editStudentPhotoChanged) {
         payload.photo = document.getElementById('editStudentPhotoData')?.value || '';
       }
 
+      const url = isMgr ? `/api/manager/leads/${leadId}` : '/api/staff/records/edit';
+      const bodyPayload = isMgr ? payload : { item_type: recordType, target_id: Number(leadId), ...payload };
+
       try {
-        const res = await fetch(`/api/manager/leads/${leadId}`, {
+        const res = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
+          body: JSON.stringify(bodyPayload)
         });
         const data = await res.json();
         if (res.ok) {
-          showToast(data.message || 'Student updated successfully!', true);
+          showToast(data.message || 'Saved!', true);
           closeModal('editStudentModal');
-          await loadManagerLeads(true);
-          loadManagerStats();
+          if (isMgr) {
+            await Promise.all([loadManagerLeads(true), loadManagerEnquiries()]);
+            loadManagerStats();
+          } else {
+            loadStaffData();
+          }
         } else {
-          showToast(data.error || 'Failed to update student', false);
+          showToast(data.error || 'Failed to update record', false);
         }
       } catch (err) {
-        showToast('Network error while updating student', false);
+        showToast('Network error while updating record', false);
       }
     }
 
@@ -6104,8 +6180,12 @@
               <a href="https://wa.me/91${eq.phone}?text=${waText}" target="_blank" class="p-2 bg-green-500 hover:bg-green-600 text-white font-bold rounded-xl text-xs flex items-center justify-center shadow-sm transition" title="WhatsApp Message">
                 <i data-lucide="message-square" class="w-4 h-4"></i>
               </a>
-              ${(currentUser && currentUser.username !== 'savita' && (!currentUser.permissions || currentUser.permissions.can_edit !== 0))
+              ${(currentUser && currentUser.username !== 'savita')
                 ? `
+                  <button onclick="openEditStudentModal(${eq.id})" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center gap-1 border border-slate-200 transition" title="Edit Enquiry Details (Admin Approval)">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                    <span>Edit</span>
+                  </button>
                   <button onclick="openEnquiryCallModalFromObj(${JSON.stringify(eq).replace(/"/g, '&quot;')})" class="px-3 py-2 bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold rounded-xl text-xs flex items-center gap-1 shadow-sm transition">
                     <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
                     <span>Log Call</span>
@@ -6476,8 +6556,12 @@
               <a href="https://wa.me/91${l.phone}?text=${waText}" target="_blank" class="p-2 bg-green-500 hover:bg-green-600 text-white font-bold rounded-xl text-xs flex items-center justify-center shadow-xs transition" title="WhatsApp">
                 <i data-lucide="message-circle" class="w-4 h-4"></i>
               </a>
-              ${(currentUser && currentUser.username !== 'savita' && (!currentUser.permissions || currentUser.permissions.can_edit !== 0))
-                ? `<button onclick="openCallModal(${l.id})" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition">
+              ${(currentUser && currentUser.username !== 'savita')
+                ? `<button onclick="openEditStudentModal(${l.id})" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs flex items-center gap-1 border border-slate-200 transition" title="Edit Student Details (Admin Approval)">
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                    <span>Edit</span>
+                  </button>
+                  <button onclick="openCallModal(${l.id})" class="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 shadow-xs transition">
                     <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
                     <span>Log Call</span>
                   </button>`
@@ -7565,10 +7649,12 @@
                 <i data-lucide="phone-call" class="w-3 h-3"></i>
                 <span>Confirm</span>
               </button>
-              ${isMgr ? `
-                <button onclick="openEditExamStudentModal(${s.id})" class="p-1.5 bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-700 rounded-lg transition" title="Edit Student / Exam Dates">
+              ${(isMgr || (currentUser && currentUser.username !== 'savita')) ? `
+                <button onclick="openEditExamStudentModal(${s.id})" class="p-1.5 bg-amber-50 hover:bg-amber-600 hover:text-white text-amber-700 rounded-lg transition" title="${isMgr ? 'Edit Student / Exam Dates' : 'Edit Exam Student (Admin Approval)'}">
                   <i data-lucide="pencil" class="w-3 h-3"></i>
                 </button>
+              ` : ''}
+              ${isMgr ? `
                 <button onclick="deleteExamStudent(${s.id}, '${escapeHtml(s.student_name)}')" class="p-1.5 bg-rose-50 hover:bg-rose-600 hover:text-white text-rose-600 rounded-lg transition" title="Remove from Exam List">
                   <i data-lucide="trash-2" class="w-3 h-3"></i>
                 </button>
@@ -7648,11 +7734,12 @@
     function openEditExamStudentModal(studentId) {
       const s = (examStudentsList || []).find(x => x.id === studentId);
       if (!s) return;
+      const isMgr = isRealManagerClient();
       const { start, end } = extractExamDateBounds(s);
 
       document.getElementById('examEditStudentId').value = s.id;
-      document.getElementById('addExamModalTitle').innerText = 'Edit Exam Student & Dates';
-      document.getElementById('btnSubmitAddExamStudent').innerText = 'Save Changes';
+      document.getElementById('addExamModalTitle').innerText = isMgr ? 'Edit Exam Student & Dates' : 'Request Exam Edit (Admin Approval)';
+      document.getElementById('btnSubmitAddExamStudent').innerText = isMgr ? 'Save Changes' : 'Submit Changes for Approval';
       document.getElementById('addExamMonthSub').innerText = `Month: ${s.month_name || formatExamMonthLabel(s.month_code || currentExamMonthCode)}`;
       const pickWrap = document.getElementById('examPickLeadContainer');
       if (pickWrap) pickWrap.classList.add('hidden');
@@ -7979,11 +8066,11 @@
             : (mode === 'manager'
                 ? `<button type="button" onclick="resetCertificateHandover(${c.id})" class="px-2 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[10px] font-bold transition" title="Undo handover status">Reset</button>`
                 : `<span class="text-[11px] font-bold text-emerald-600">Done</span>`);
-          const mgrBtns = mode === 'manager'
-            ? `<button type="button" onclick="openEditCertificateModal(${c.id})" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-               <button type="button" onclick="deleteCertificate(${c.id}, '${escapeHtml(c.student_name)}')" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition" title="Delete permanently"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`
+          const editBtn = `<button type="button" onclick="openEditCertificateModal(${c.id})" class="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition" title="${mode === 'manager' ? 'Edit' : 'Edit Certificate (Admin Approval)'}"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>`;
+          const delBtn = mode === 'manager'
+            ? `<button type="button" onclick="deleteCertificate(${c.id}, '${escapeHtml(c.student_name)}')" class="p-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 transition" title="Delete permanently"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>`
             : '';
-          actionTd = `<td class="py-3 px-4 text-right whitespace-nowrap"><div class="inline-flex items-center gap-1.5">${handoverBtn}${mgrBtns}</div></td>`;
+          actionTd = `<td class="py-3 px-4 text-right whitespace-nowrap"><div class="inline-flex items-center gap-1.5">${handoverBtn}${editBtn}${delBtn}</div></td>`;
         }
 
         const avatar = renderStudentAvatarHtml({
@@ -8066,10 +8153,13 @@
     function openEditCertificateModal(certId) {
       const c = (certificatesList || []).find(x => x.id === certId);
       if (!c) return;
+      const isMgr = isRealManagerClient();
       document.getElementById('certEditId').value = c.id;
-      document.getElementById('certFormTitle').innerText = 'Edit Certificate Record';
-      document.getElementById('certFormSub').innerText = 'Update certificate details';
-      document.getElementById('btnSubmitCertificateForm').innerText = 'Save Changes';
+      document.getElementById('certFormTitle').innerText = isMgr ? 'Edit Certificate Record' : 'Request Certificate Edit (Admin Approval)';
+      document.getElementById('certFormSub').innerText = isMgr
+        ? 'Update certificate details'
+        : 'Submitted edits publish only after Admin approves';
+      document.getElementById('btnSubmitCertificateForm').innerText = isMgr ? 'Save Changes' : 'Submit Changes for Approval';
       const pickWrap = document.getElementById('certPickLeadContainer');
       if (pickWrap) pickWrap.classList.add('hidden');
 
@@ -8308,7 +8398,11 @@
         lead: 'bg-emerald-100 text-emerald-800 border-emerald-200',
         enquiry: 'bg-rose-100 text-rose-800 border-rose-200',
         certificate: 'bg-sky-100 text-sky-800 border-sky-200',
-        exam: 'bg-indigo-100 text-indigo-800 border-indigo-200'
+        exam: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+        edit_lead: 'bg-amber-100 text-amber-900 border-amber-300',
+        edit_enquiry: 'bg-amber-100 text-amber-900 border-amber-300',
+        edit_certificate: 'bg-amber-100 text-amber-900 border-amber-300',
+        edit_exam: 'bg-amber-100 text-amber-900 border-amber-300'
       };
 
       pendingApprovalsList.forEach(item => {
