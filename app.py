@@ -4116,16 +4116,25 @@ def bulk_delete_certificates():
     return jsonify({"success": True, "deleted_count": cnt, "message": f"{cnt} certificate record(s) deleted permanently!"})
 
 
+@app.route("/api/certificates/import", methods=["POST"])
 @app.route("/api/manager/certificates/import", methods=["POST"])
-@manager_required
+@login_required
 def import_certificates():
-    if not is_real_manager_session():
-        return jsonify({"error": "Only Admin can bulk import certificate files."}), 403
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
+    if session.get("role") == "manager" and not user_has_permission("can_edit"):
+        return jsonify({"error": "Permission Denied: View-only manager cannot import certificates."}), 403
     if "file" not in request.files:
         return jsonify({"error": "Please select an Excel (.xlsx) or CSV file."}), 400
     f = request.files["file"]
     if not f or not f.filename:
         return jsonify({"error": "No file selected."}), 400
+
+    is_admin = is_real_manager_session()
+    user_id = session.get("user_id")
+    user_name = session.get("name") or session.get("username") or "Staff"
+    now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    app_status = "APPROVED" if is_admin else "PENDING"
 
     try:
         sheets = parse_spreadsheet_sheets(f, f.filename, read_all_sheets=True)
@@ -4171,7 +4180,7 @@ def import_certificates():
                         skipped_deleted += 1
                         continue
 
-                    # Avoid duplicate insert for same learner_code + course_name + admission_batch
+                    # Avoid duplicate insert for same learner_code + student_name + course_name + admission_batch
                     cursor.execute("""
                         SELECT id FROM certificates
                         WHERE LOWER(TRIM(COALESCE(learner_code, ''))) = LOWER(?)
@@ -4189,22 +4198,30 @@ def import_certificates():
                         INSERT INTO certificates (
                             student_id, learner_code, student_name, father_name, phone,
                             course, course_name, total_certificates, admission_batch, sheet_source,
-                            status, collected_by_name, collected_date, approval_status, approved_by, created_by_name
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'APPROVED', ?, 'Admin')
+                            status, collected_by_name, collected_date,
+                            approval_status, created_by, created_by_name, approved_by, approved_at, updated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """, (
                         linked_id, lcode, sname, fname, linked_phone,
                         course, cname, total_c, adm_batch, sheet_name,
-                        status_val, col_by, col_dt, session.get("name") or "Admin"
+                        status_val, col_by, col_dt,
+                        app_status, user_id, user_name, user_name if is_admin else "", now_str if is_admin else "", now_str
                     ))
                     imported += 1
             conn.commit()
         bump_sync_version()
+        msg = (
+            f"Imported {imported} certificate record(s)! ({skipped_dup} duplicates, {skipped_deleted} previously deleted skipped)."
+            if is_admin
+            else f"Uploaded {imported} certificate record(s) for Admin approval! ({skipped_dup} duplicates, {skipped_deleted} deleted skipped)."
+        )
         return jsonify({
             "success": True,
             "count": imported,
+            "pending_approval": not is_admin,
             "duplicates_skipped": skipped_dup,
             "deleted_blocked": skipped_deleted,
-            "message": f"Imported {imported} certificate record(s)! ({skipped_dup} duplicates, {skipped_deleted} previously deleted skipped)."
+            "message": msg
         })
     except Exception as e:
         return jsonify({"error": f"Certificate import failed: {str(e)}"}), 500
