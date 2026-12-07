@@ -1165,6 +1165,15 @@
         </div>
       </div>
 
+      <!-- NO ACCESS NOTICE (WHEN ADMIN DISABLES ALL RECORD SECTIONS FOR A STAFF ACCOUNT) -->
+      <div id="sNoAccessNotice" class="hidden bg-white p-10 rounded-3xl border border-slate-200 text-center space-y-2 shadow-xs">
+        <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
+          <i data-lucide="lock" class="w-6 h-6"></i>
+        </div>
+        <h4 class="text-sm font-black text-slate-800">No Record Sections Assigned</h4>
+        <p class="text-xs text-slate-500 max-w-md mx-auto">Admin has not enabled any record lists for your account yet. Please contact Admin to assign record access.</p>
+      </div>
+
       <!-- MODE 1: ADMITTED STUDENTS -->
       <div id="sAdmittedStudentsPanel" class="space-y-4">
         <div class="bg-white p-4 sm:p-5 rounded-3xl shadow-xs border border-slate-200/90 space-y-4">
@@ -2087,12 +2096,20 @@
             <h4 class="font-bold text-slate-800 uppercase tracking-wider text-[11px]">+ Add New User</h4>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
             <div>
               <label class="block font-bold text-slate-700 mb-1">Account Role *</label>
               <select id="newStaffRole" onchange="onNewRoleChange(this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500">
                 <option value="manager">Admin / Manager</option>
-                <option value="staff" selected>Calling Staff</option>
+                <option value="staff" selected>Staff Member</option>
+              </select>
+            </div>
+            <div id="newStaffTypeGroup">
+              <label class="block font-bold text-slate-700 mb-1">Staff Type *</label>
+              <select id="newStaffType" onchange="applyStaffTypeRecordPreset('new', true)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-indigo-700 focus:ring-2 focus:ring-indigo-500">
+                <option value="calling" selected>Calling</option>
+                <option value="teacher">Teacher</option>
+                <option value="counsellor">Counsellor</option>
               </select>
             </div>
             <div>
@@ -2174,6 +2191,8 @@
               </label>
             </div>
           </div>
+
+          <div id="newStaffRecordAccessBox"></div>
 
           <div class="pt-1">
             <button type="submit" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow transition flex items-center gap-2">
@@ -2666,16 +2685,24 @@
           <span class="text-[11px] font-bold">Primary Super Admin account. Full unrestricted permissions retained.</span>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <div>
             <label class="block font-bold text-slate-700 mb-1">Full Name *</label>
             <input type="text" id="editStaffName" required class="w-full px-3 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500" />
           </div>
           <div>
             <label class="block font-bold text-slate-700 mb-1">Account Role</label>
-            <select id="editStaffRole" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500">
+            <select id="editStaffRole" onchange="onEditRoleChange(this.value)" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 focus:ring-2 focus:ring-indigo-500">
               <option value="manager">Admin / Manager</option>
-              <option value="staff">Calling Staff</option>
+              <option value="staff">Staff Member</option>
+            </select>
+          </div>
+          <div id="editStaffTypeGroup">
+            <label class="block font-bold text-slate-700 mb-1">Staff Type</label>
+            <select id="editStaffType" class="w-full px-3 py-2 rounded-xl border border-slate-300 bg-white font-bold text-indigo-700 focus:ring-2 focus:ring-indigo-500">
+              <option value="calling">Calling</option>
+              <option value="teacher">Teacher</option>
+              <option value="counsellor">Counsellor</option>
             </select>
           </div>
         </div>
@@ -2762,6 +2789,8 @@
             </label>
           </div>
         </div>
+
+        <div id="editStaffRecordAccessBox"></div>
 
         <div class="pt-2 flex items-center justify-end gap-2">
           <button type="button" onclick="closeModal('editStaffModal')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition">
@@ -3494,9 +3523,107 @@
       lucide.createIcons();
     }
 
+    const RECORD_SECTION_META = [
+      { key: 'admitted', label: 'Admitted Students' },
+      { key: 'enquiries', label: 'Enquiries' },
+      { key: 'fees', label: 'Fees Pending' },
+      { key: 'exams', label: 'Call for Exams' },
+      { key: 'certificates', label: 'Certificates' }
+    ];
+
+    const STAFF_TYPE_META = {
+      calling: {
+        label: 'Calling Staff',
+        short: 'Calling',
+        cls: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+        defaults: { admitted: 1, enquiries: 1, fees: 1, exams: 1, certificates: 1 }
+      },
+      teacher: {
+        label: 'Teacher',
+        short: 'Teacher',
+        cls: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+        defaults: { admitted: 1, enquiries: 0, fees: 0, exams: 1, certificates: 1 }
+      },
+      counsellor: {
+        label: 'Counsellor',
+        short: 'Counsellor',
+        cls: 'bg-purple-100 text-purple-800 border-purple-200',
+        defaults: { admitted: 1, enquiries: 1, fees: 1, exams: 0, certificates: 1 }
+      }
+    };
+
+    let staffAvailableCourses = [];
+    let staffAvailableBatches = [];
+
+    function getStaffTypeBadgeHtml(staffType, compact = false) {
+      const m = STAFF_TYPE_META[staffType] || STAFF_TYPE_META.calling;
+      return `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${m.cls}">${escapeHtml(compact ? m.short : m.label)}</span>`;
+    }
+
+    function getCurrentUserRecordSections() {
+      if (!currentUser || isRealManagerClient() || currentUser.username === 'savita') {
+        return { admitted: 1, enquiries: 1, fees: 1, exams: 1, certificates: 1 };
+      }
+      const raw = (currentUser.record_access && currentUser.record_access.sections) || {};
+      return {
+        admitted: raw.admitted === 0 || raw.admitted === false ? 0 : 1,
+        enquiries: raw.enquiries === 0 || raw.enquiries === false ? 0 : 1,
+        fees: raw.fees === 0 || raw.fees === false ? 0 : 1,
+        exams: raw.exams === 0 || raw.exams === false ? 0 : 1,
+        certificates: raw.certificates === 0 || raw.certificates === false ? 0 : 1
+      };
+    }
+
+    function hasRecordSectionAccess(secKey) {
+      const sec = getCurrentUserRecordSections();
+      return Boolean(sec[secKey]);
+    }
+
+    function applyStaffSectionVisibilityUI() {
+      if (!currentUser || isRealManagerClient() || currentUser.username === 'savita') return 'admitted';
+      const sec = getCurrentUserRecordSections();
+      const roleBadgeEl = document.getElementById('navUserRole');
+      if (roleBadgeEl) {
+        const stMeta = STAFF_TYPE_META[currentUser.staff_type] || STAFF_TYPE_META.calling;
+        roleBadgeEl.innerText = currentUser.staff_type_label || stMeta.label;
+      }
+
+      ['admitted', 'enquiries', 'fees', 'exams', 'certificates'].forEach(m => {
+        const btn = document.getElementById(`sModeBtn-${m}`);
+        if (btn) btn.classList.toggle('hidden', !sec[m]);
+      });
+
+      const actionBtnRules = [
+        ['sBtnAddLead', !!sec.admitted],
+        ['sBtnAddEnquiry', !!sec.enquiries],
+        ['sBtnAddCertificate', !!sec.certificates],
+        ['sBtnImportCertificates', !!sec.certificates],
+        ['sBtnAddExamStudent', !!sec.exams],
+        ['sMyPendingBtn', true]
+      ];
+      actionBtnRules.forEach(([id, show]) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', !show);
+      });
+
+      const firstAllowed = ['admitted', 'enquiries', 'fees', 'exams', 'certificates'].find(k => sec[k]) || null;
+      const noAccessEl = document.getElementById('sNoAccessNotice');
+      if (noAccessEl) noAccessEl.classList.toggle('hidden', Boolean(firstAllowed));
+      return firstAllowed;
+    }
+
     function setStaffMode(mode) {
-      currentStaffMode = mode;
       const modes = ['admitted', 'enquiries', 'fees', 'exams', 'certificates'];
+      const isStaffUser = currentUser && !isRealManagerClient() && currentUser.username !== 'savita';
+      let targetMode = mode;
+      if (isStaffUser && !hasRecordSectionAccess(targetMode)) {
+        targetMode = modes.find(m => hasRecordSectionAccess(m)) || null;
+      }
+
+      currentStaffMode = targetMode || 'none';
+      const noAccessEl = document.getElementById('sNoAccessNotice');
+      if (noAccessEl) noAccessEl.classList.toggle('hidden', Boolean(targetMode));
+
       modes.forEach(m => {
         const btn = document.getElementById(`sModeBtn-${m}`);
         let panel = document.getElementById('sAdmittedStudentsPanel');
@@ -3505,7 +3632,8 @@
         else if (m === 'exams') panel = document.getElementById('sExamsPanel');
         else if (m === 'certificates') panel = document.getElementById('sCertificatesPanel');
 
-        if (m === mode) {
+        const isAllowed = !isStaffUser || hasRecordSectionAccess(m);
+        if (targetMode && m === targetMode && isAllowed) {
           if (btn) {
             if (m === 'admitted') {
               btn.className = 's-mode-btn px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-emerald-600 text-white shadow-xs';
@@ -3529,6 +3657,7 @@
         } else {
           if (btn) {
             btn.className = 's-mode-btn px-4 py-2.5 rounded-xl text-xs font-bold transition flex items-center gap-2 bg-slate-50 text-slate-700 hover:bg-slate-100 border border-slate-200';
+            if (!isAllowed) btn.classList.add('hidden');
           }
           if (panel) panel.classList.add('hidden');
         }
@@ -3564,6 +3693,10 @@
             if (currentUser && !isRealManagerClient()) noticeEl.classList.remove('hidden');
             else noticeEl.classList.add('hidden');
           }
+        }
+        if (id === 'staffModal') {
+          renderRecordAccessEditor('new');
+          onNewRoleChange(document.getElementById('newStaffRole')?.value || 'staff');
         }
         el.classList.remove('hidden');
         lucide.createIcons({ root: el });
@@ -3975,6 +4108,109 @@
       } else {
         applyPermPreset('new', 'full_admin');
       }
+      const stGroup = document.getElementById('newStaffTypeGroup');
+      const recBox = document.getElementById('newStaffRecordAccessBox');
+      if (stGroup) stGroup.classList.toggle('hidden', role !== 'staff');
+      if (recBox) recBox.classList.toggle('hidden', role !== 'staff');
+    }
+
+    function onEditRoleChange(role) {
+      const stGroup = document.getElementById('editStaffTypeGroup');
+      const recBox = document.getElementById('editStaffRecordAccessBox');
+      const uname = (document.getElementById('editStaffUsername')?.value || '').trim().toLowerCase();
+      const hideScope = (role !== 'staff' || uname === 'arsh' || uname === 'savita');
+      if (stGroup) stGroup.classList.toggle('hidden', hideScope);
+      if (recBox) recBox.classList.toggle('hidden', hideScope);
+    }
+
+    function renderRecordAccessEditor(prefix, accessObj = null) {
+      const box = document.getElementById(`${prefix}StaffRecordAccessBox`);
+      if (!box) return;
+      const sec = (accessObj && accessObj.sections) || STAFF_TYPE_META.calling.defaults;
+      const selCourses = new Set(((accessObj && accessObj.courses) || []).map(x => String(x).toLowerCase()));
+      const selBatches = new Set(((accessObj && accessObj.batches) || []).map(x => String(x).toLowerCase()));
+
+      const secChecksHtml = RECORD_SECTION_META.map(s => {
+        const checked = sec[s.key] === 0 || sec[s.key] === false ? '' : 'checked';
+        return `
+          <label class="flex items-center gap-2 p-1.5 rounded-lg hover:bg-slate-50 cursor-pointer border border-transparent hover:border-slate-200">
+            <input type="checkbox" id="${prefix}RecSec_${s.key}" ${checked} class="w-4 h-4 rounded text-sky-600 focus:ring-sky-500" />
+            <span class="font-bold text-slate-800">${escapeHtml(s.label)}</span>
+          </label>`;
+      }).join('');
+
+      const courseChecksHtml = (staffAvailableCourses || []).length
+        ? staffAvailableCourses.map(c => {
+            const chk = selCourses.has(String(c).toLowerCase()) ? 'checked' : '';
+            return `<label class="flex items-center gap-1.5 py-0.5 text-[11px] cursor-pointer">
+              <input type="checkbox" value="${escapeHtml(c)}" ${chk} class="${prefix}-rec-course w-3.5 h-3.5 rounded text-indigo-600" />
+              <span class="truncate text-slate-700">${escapeHtml(c)}</span>
+            </label>`;
+          }).join('')
+        : '<div class="text-[11px] text-slate-400 italic">No courses found yet</div>';
+
+      const batchChecksHtml = (staffAvailableBatches || []).length
+        ? staffAvailableBatches.map(b => {
+            const chk = selBatches.has(String(b).toLowerCase()) ? 'checked' : '';
+            return `<label class="flex items-center gap-1.5 py-0.5 text-[11px] cursor-pointer">
+              <input type="checkbox" value="${escapeHtml(b)}" ${chk} class="${prefix}-rec-batch w-3.5 h-3.5 rounded text-indigo-600" />
+              <span class="truncate text-slate-700">${escapeHtml(b)}</span>
+            </label>`;
+          }).join('')
+        : '<div class="text-[11px] text-slate-400 italic">No batches found yet</div>';
+
+      box.innerHTML = `
+        <div class="p-3 bg-white rounded-xl border border-slate-200 space-y-2.5">
+          <div class="flex items-center justify-between flex-wrap gap-1">
+            <label class="block font-extrabold text-slate-800 uppercase tracking-wider text-[10px]">Visible Records (What This Staff Can See)</label>
+            <button type="button" onclick="applyStaffTypeRecordPreset('${prefix}', false)" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 transition">
+              Apply Type Defaults
+            </button>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 text-xs">${secChecksHtml}</div>
+          <div class="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] font-extrabold text-slate-600 uppercase">Course Filter (Unchecked = All)</span>
+                <button type="button" onclick="clearScopeFilterCheckboxes('${prefix}', 'course')" class="text-[10px] font-bold text-indigo-600 hover:underline">All Courses</button>
+              </div>
+              <div class="max-h-24 overflow-y-auto custom-scrollbar p-2 rounded-lg border border-slate-200 bg-slate-50/60 space-y-0.5">${courseChecksHtml}</div>
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] font-extrabold text-slate-600 uppercase">Batch Filter (Unchecked = All)</span>
+                <button type="button" onclick="clearScopeFilterCheckboxes('${prefix}', 'batch')" class="text-[10px] font-bold text-indigo-600 hover:underline">All Batches</button>
+              </div>
+              <div class="max-h-24 overflow-y-auto custom-scrollbar p-2 rounded-lg border border-slate-200 bg-slate-50/60 space-y-0.5">${batchChecksHtml}</div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    function clearScopeFilterCheckboxes(prefix, kind) {
+      document.querySelectorAll(`.${prefix}-rec-${kind}`).forEach(cb => { cb.checked = false; });
+    }
+
+    function applyStaffTypeRecordPreset(prefix, fromTypeChange = false) {
+      const selEl = document.getElementById(`${prefix}StaffType`);
+      const stype = (selEl && selEl.value) || 'calling';
+      const meta = STAFF_TYPE_META[stype] || STAFF_TYPE_META.calling;
+      RECORD_SECTION_META.forEach(s => {
+        const cb = document.getElementById(`${prefix}RecSec_${s.key}`);
+        if (cb) cb.checked = Boolean(meta.defaults[s.key]);
+      });
+      if (!fromTypeChange) showToast(`Applied ${meta.label} default record access.`);
+    }
+
+    function readRecordAccessFromForm(prefix) {
+      const sections = {};
+      RECORD_SECTION_META.forEach(s => {
+        const cb = document.getElementById(`${prefix}RecSec_${s.key}`);
+        sections[s.key] = (cb && cb.checked) ? 1 : 0;
+      });
+      const courses = Array.from(document.querySelectorAll(`.${prefix}-rec-course:checked`)).map(cb => cb.value);
+      const batches = Array.from(document.querySelectorAll(`.${prefix}-rec-batch:checked`)).map(cb => cb.value);
+      return { sections, courses, batches };
     }
 
     function setupAuthenticatedView() {
@@ -4005,7 +4241,7 @@
             roleBadgeEl.className = 'text-[10px] px-2 py-0.5 rounded-full bg-indigo-300 text-indigo-950 font-bold shadow-xs';
           }
         } else {
-          roleBadgeEl.innerHTML = 'Calling Staff';
+          roleBadgeEl.innerText = currentUser.staff_type_label || 'Calling Staff';
           roleBadgeEl.className = 'text-[10px] px-2 py-0.5 rounded-full bg-slate-700 text-slate-200 font-semibold';
         }
       }
@@ -4090,16 +4326,11 @@
         const enqAssignGroup = document.getElementById('enqAssignGroup');
         if (enqAssignGroup) enqAssignGroup.classList.add('hidden');
 
-        // Active staff can submit new Students, Enquiries, Certificates, Bulk Certs, and Exam Students (saved as Pending until Admin approves)
-        ['sBtnAddEnquiry', 'sBtnAddLead', 'sBtnAddCertificate', 'sBtnImportCertificates', 'sBtnAddExamStudent', 'sMyPendingBtn'].forEach(btnId => {
-          const b = document.getElementById(btnId);
-          if (b) b.classList.remove('hidden');
-        });
-
-        // Always default to Admitted Students Master Directory!
-        setStaffMode('admitted');
+        // Customize visible tabs & action buttons by this staff member's record_access
+        const firstAllowed = applyStaffSectionVisibilityUI();
+        setStaffMode(firstAllowed || 'none');
         loadStaffData();
-        loadExamMonths();
+        if (hasRecordSectionAccess('exams')) loadExamMonths();
       }
       lucide.createIcons();
     }
@@ -4221,6 +4452,7 @@
                 ${escapeHtml(displayName.charAt(0).toUpperCase())}
               </span>
               <span>${escapeHtml(displayName)}</span>
+              ${getStaffTypeBadgeHtml(s.staff_type || 'calling', true)}
             </div>
           </td>
           <td class="py-3 px-4 font-mono text-slate-500">
@@ -4260,6 +4492,12 @@
       const data = await res.json();
       allUsersList = data.users || data.staff || [];
       staffList = data.calling_staff || allUsersList.filter(u => u.role === 'staff');
+      staffAvailableCourses = data.available_courses || [];
+      staffAvailableBatches = data.available_batches || [];
+      if (document.getElementById('newStaffRecordAccessBox')) {
+        renderRecordAccessEditor('new');
+        onNewRoleChange(document.getElementById('newStaffRole')?.value || 'staff');
+      }
 
       // Update Staff Modal List with All Accounts
       const modalList = document.getElementById('staffModalList');
@@ -4328,18 +4566,33 @@
             `;
           }
 
+          const recAcc = s.record_access || {};
+          const secObj = recAcc.sections || {};
+          const enabledSecNames = RECORD_SECTION_META.filter(m => secObj[m.key] !== 0).map(m => m.label.split(' ')[0]);
+          const scopeTags = [];
+          if (s.role === 'staff' && (s.username || '').toLowerCase() !== 'savita') {
+            scopeTags.push(enabledSecNames.length === RECORD_SECTION_META.length ? 'All Records' : (enabledSecNames.length ? enabledSecNames.join(', ') : 'No Sections'));
+            if ((recAcc.courses || []).length) scopeTags.push(`${recAcc.courses.length} Course(s)`);
+            if ((recAcc.batches || []).length) scopeTags.push(`${recAcc.batches.length} Batch(es)`);
+          }
+          const staffTypeBadgeHtml = (s.role === 'staff' && (s.username || '').toLowerCase() !== 'savita')
+            ? getStaffTypeBadgeHtml(s.staff_type || 'calling', true)
+            : '';
+
           div.innerHTML = `
             <div>
               <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="font-black text-slate-900">${s.name}</span>
-                <span class="font-mono text-slate-400 font-normal">(@${s.username})</span>
+                <span class="font-black text-slate-900">${escapeHtml(s.name)}</span>
+                <span class="font-mono text-slate-400 font-normal">(@${escapeHtml(s.username)})</span>
                 ${roleBadge}
+                ${staffTypeBadgeHtml}
                 ${s.is_active ? '<span class="w-2 h-2 rounded-full bg-emerald-500" title="Active"></span>' : '<span class="w-2 h-2 rounded-full bg-rose-500" title="Inactive"></span>'}
               </div>
               <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
-                <span>${s.phone || 'No phone'}</span>
+                <span>${escapeHtml(s.phone || 'No phone')}</span>
                 <span>•</span>
                 ${permSummary}
+                ${scopeTags.length ? `<span>•</span><span class="px-2 py-0.5 rounded-md bg-sky-50 text-sky-700 font-bold text-[10px] border border-sky-200">${escapeHtml(scopeTags.join(' • '))}</span>` : ''}
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
@@ -4355,13 +4608,14 @@
       if (filterStaffSelect) {
         const currentVal = filterStaffSelect.value;
         filterStaffSelect.innerHTML = `
-          <option value="">All Calling Staff</option>
+          <option value="">All Staff</option>
           <option value="unassigned">Unassigned Enquiries</option>
         `;
         staffList.forEach(s => {
           const opt = document.createElement('option');
           opt.value = s.id;
-          opt.innerText = `${s.name} (@${s.username})`;
+          const stLabel = s.staff_type_label ? ` • ${s.staff_type_label}` : '';
+          opt.innerText = `${s.name} (@${s.username}${stLabel})`;
           filterStaffSelect.appendChild(opt);
         });
         filterStaffSelect.value = currentVal;
@@ -4370,11 +4624,11 @@
       // Update Assign Staff Dropdown in Add Enquiry Modal
       const assignSelect = document.getElementById('enqAssignedTo');
       if (assignSelect) {
-        assignSelect.innerHTML = '<option value="">-- Assign Calling Staff --</option>';
-        staffList.filter(s => s.is_active).forEach(s => {
+        assignSelect.innerHTML = '<option value="">-- Assign Staff --</option>';
+        staffList.forEach(s => {
           const opt = document.createElement('option');
           opt.value = s.id;
-          opt.innerText = `${s.name} (Active)`;
+          opt.innerText = `${s.name}${s.staff_type_label ? ` (${s.staff_type_label})` : ''}`;
           assignSelect.appendChild(opt);
         });
       }
@@ -4931,6 +5185,8 @@
       const username = document.getElementById('newStaffUsername').value.trim();
       const password = document.getElementById('newStaffPassword').value.trim();
       const role = document.getElementById('newStaffRole').value;
+      const staff_type = document.getElementById('newStaffType')?.value || 'calling';
+      const record_access = readRecordAccessFromForm('new');
 
       const permissions = {
         can_view: document.getElementById('newPerm_can_view').checked ? 1 : 0,
@@ -4946,13 +5202,16 @@
         const res = await fetch('/api/manager/staff', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, phone, username, password, role, permissions })
+          body: JSON.stringify({ name, phone, username, password, role, staff_type, record_access, permissions })
         });
         const data = await res.json();
         if (res.ok) {
           showToast(data.message || 'Account created successfully!', true);
           e.target.reset();
+          if (document.getElementById('newStaffType')) document.getElementById('newStaffType').value = 'calling';
           applyPermPreset('new', 'staff');
+          renderRecordAccessEditor('new');
+          onNewRoleChange('staff');
           loadManagerStaffList();
           loadManagerStats();
         } else {
@@ -5004,6 +5263,8 @@
       document.getElementById('editStaffPhone').value = user.phone || '';
       document.getElementById('editStaffPassword').value = '';
       document.getElementById('editStaffRole').value = user.role || 'staff';
+      const stSelect = document.getElementById('editStaffType');
+      if (stSelect) stSelect.value = user.staff_type || 'calling';
       document.getElementById('editStaffActive').value = user.is_active ? '1' : '0';
 
       const isSuper = user.is_super_admin || user.username === 'arsh';
@@ -5019,6 +5280,8 @@
         if (el) el.checked = isSuper ? true : !!p[k];
       });
 
+      renderRecordAccessEditor('edit', user.record_access || null);
+
       if (isSuper) {
         if (warningEl) warningEl.classList.remove('hidden');
         if (permContainer) permContainer.classList.add('opacity-50', 'pointer-events-none');
@@ -5030,6 +5293,7 @@
         roleSelect.disabled = false;
         activeSelect.disabled = false;
       }
+      onEditRoleChange(roleSelect.value);
 
       openModal('editStaffModal');
     }
@@ -5042,6 +5306,8 @@
       const phone = document.getElementById('editStaffPhone').value.trim();
       const password = document.getElementById('editStaffPassword').value;
       const role = document.getElementById('editStaffRole').value;
+      const staff_type = document.getElementById('editStaffType')?.value || 'calling';
+      const record_access = readRecordAccessFromForm('edit');
       const is_active = parseInt(document.getElementById('editStaffActive').value, 10);
 
       const permissions = {
@@ -5058,7 +5324,7 @@
         const res = await fetch(`/api/manager/staff/${staffId}/update`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, username, phone, password, role, is_active, permissions })
+          body: JSON.stringify({ name, username, phone, password, role, staff_type, record_access, is_active, permissions })
         });
         const data = await res.json();
         if (res.ok) {
@@ -5695,18 +5961,38 @@
     let staffLeads = [];
 
     async function loadStaffData() {
-      await Promise.all([
-        loadStaffStats(),
-        loadStaffEnquiries(),
-        loadStaffLeads(),
-        loadCertificates()
-      ]);
+      await loadStaffStats();
+      const firstAllowed = applyStaffSectionVisibilityUI();
+      if (currentStaffMode === 'none' || !hasRecordSectionAccess(currentStaffMode)) {
+        if (firstAllowed) {
+          setStaffMode(firstAllowed);
+          return;
+        }
+        return;
+      }
+      const tasks = [];
+      if (hasRecordSectionAccess('enquiries')) tasks.push(loadStaffEnquiries());
+      if (hasRecordSectionAccess('admitted')) tasks.push(loadStaffLeads());
+      if (hasRecordSectionAccess('certificates')) tasks.push(loadCertificates());
+      if (currentStaffMode === 'fees' && hasRecordSectionAccess('fees')) tasks.push(loadFeesStudents());
+      if (currentStaffMode === 'exams' && hasRecordSectionAccess('exams')) {
+        tasks.push(loadExamMonths());
+        tasks.push(loadExamStudents());
+      }
+      await Promise.all(tasks);
     }
 
     async function loadStaffStats() {
       const res = await fetch('/api/staff/stats');
       if (!res.ok) return;
       const data = await res.json();
+
+      if (currentUser && !isRealManagerClient() && currentUser.username !== 'savita') {
+        if (data.staff_type) currentUser.staff_type = data.staff_type;
+        if (data.staff_type_label) currentUser.staff_type_label = data.staff_type_label;
+        if (data.record_access) currentUser.record_access = data.record_access;
+        applyStaffSectionVisibilityUI();
+      }
 
       const cEl = document.getElementById('sStatCallsToday');
       if (cEl) cEl.innerText = data.calls_today || 0;
