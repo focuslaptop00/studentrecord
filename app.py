@@ -377,53 +377,63 @@ def init_db():
             )
         """)
 
-        # Auto-migration for users table permissions
+        # Auto-migration for users table permissions, staff_type & custom record_access
         cursor.execute("PRAGMA table_info(users)")
         u_columns = [row[1] for row in cursor.fetchall()]
         if "permissions" not in u_columns:
             cursor.execute("ALTER TABLE users ADD COLUMN permissions TEXT DEFAULT ''")
         if "theme_preference" not in u_columns:
             cursor.execute("ALTER TABLE users ADD COLUMN theme_preference TEXT DEFAULT 'light'")
+        if "staff_type" not in u_columns:
+            cursor.execute("ALTER TABLE users ADD COLUMN staff_type TEXT DEFAULT 'calling'")
+        if "record_access" not in u_columns:
+            cursor.execute("ALTER TABLE users ADD COLUMN record_access TEXT DEFAULT ''")
+        cursor.execute("UPDATE users SET staff_type = 'calling' WHERE staff_type IS NULL OR TRIM(staff_type) = ''")
 
         # Permanent Core Institute Accounts (guaranteed to persist across updates & deploys; never deleted)
         core_accounts = [
             ("arsh", "arsh", "arsh123", "manager", {
                 "can_view": 1, "can_edit": 1, "can_delete": 1, "can_restore": 1,
                 "can_import": 1, "can_export": 1, "can_manage_users": 1
-            }, "9876500001"),
+            }, "9876500001", "calling"),
             ("Savita", "savita", "savita123", "staff", {
                 "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
                 "can_import": 0, "can_export": 0, "can_manage_users": 0
-            }, "9876500002"),
+            }, "9876500002", "calling"),
             ("nav", "nav", "nav123", "staff", {
                 "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
                 "can_import": 0, "can_export": 0, "can_manage_users": 0
-            }, "9876500003"),
+            }, "9876500003", "calling"),
             ("arshdeep", "arshdeep", "arshdeep123", "staff", {
                 "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
                 "can_import": 0, "can_export": 0, "can_manage_users": 0
-            }, "9876500004"),
+            }, "9876500004", "calling"),
             ("pardeep", "pardeep", "pardeep123", "staff", {
                 "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
                 "can_import": 0, "can_export": 0, "can_manage_users": 0
-            }, "9876500005"),
+            }, "9876500005", "calling"),
             ("arju", "arju", "arju123", "staff", {
                 "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
                 "can_import": 0, "can_export": 0, "can_manage_users": 0
-            }, "9876500006"),
+            }, "9876500006", "calling"),
             ("mandeep", "mandeep", "mandeep123", "staff", {
                 "can_view": 1, "can_edit": 0, "can_delete": 0, "can_restore": 0,
                 "can_import": 0, "can_export": 0, "can_manage_users": 0
-            }, "9876500007"),
+            }, "9876500007", "calling"),
         ]
-        for c_name, c_uname, c_pwd, c_role, c_perms, c_phone in core_accounts:
+        default_rec_access_json = json.dumps({
+            "sections": {"admitted": 1, "enquiries": 1, "fees": 1, "exams": 1, "certificates": 1},
+            "courses": [],
+            "batches": []
+        })
+        for c_name, c_uname, c_pwd, c_role, c_perms, c_phone, c_stype in core_accounts:
             cursor.execute("SELECT id FROM users WHERE LOWER(TRIM(username)) = LOWER(?)", (c_uname,))
             existing_u = cursor.fetchone()
             if not existing_u:
                 cursor.execute("""
-                    INSERT INTO users (name, username, password_hash, role, phone, is_active, permissions)
-                    VALUES (?, ?, ?, ?, ?, 1, ?)
-                """, (c_name, c_uname, generate_password_hash(c_pwd), c_role, c_phone, json.dumps(c_perms)))
+                    INSERT INTO users (name, username, password_hash, role, phone, is_active, permissions, staff_type, record_access)
+                    VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
+                """, (c_name, c_uname, generate_password_hash(c_pwd), c_role, c_phone, json.dumps(c_perms), c_stype, default_rec_access_json))
 
         # Real-time Auto-Sync Tracking Table
         cursor.execute("""
@@ -538,6 +548,167 @@ DEFAULT_STAFF_PERMISSIONS = {
     "can_manage_users": 0
 }
 
+VALID_STAFF_TYPES = ("calling", "teacher", "counsellor")
+STAFF_TYPE_LABELS = {
+    "calling": "Calling Staff",
+    "teacher": "Teacher",
+    "counsellor": "Counsellor"
+}
+RECORD_SECTION_KEYS = ("admitted", "enquiries", "fees", "exams", "certificates")
+STAFF_TYPE_DEFAULT_SECTIONS = {
+    "calling": {"admitted": 1, "enquiries": 1, "fees": 1, "exams": 1, "certificates": 1},
+    "teacher": {"admitted": 1, "enquiries": 0, "fees": 0, "exams": 1, "certificates": 1},
+    "counsellor": {"admitted": 1, "enquiries": 1, "fees": 1, "exams": 0, "certificates": 1}
+}
+
+
+def normalize_staff_type(raw_val):
+    v = str(raw_val or "").strip().lower()
+    if v in ("counsller", "counselor", "counselling", "counseling", "counsellor"):
+        return "counsellor"
+    if v in ("teacher", "faculty", "trainer", "instructor"):
+        return "teacher"
+    return "calling"
+
+
+def _full_record_access():
+    return {
+        "sections": {k: 1 for k in RECORD_SECTION_KEYS},
+        "courses": [],
+        "batches": []
+    }
+
+
+def _clean_str_list(raw):
+    if not isinstance(raw, list):
+        return []
+    out = []
+    seen = set()
+    for item in raw:
+        s = str(item or "").strip()
+        if s and s.lower() not in seen:
+            seen.add(s.lower())
+            out.append(s)
+    return out
+
+
+def normalize_record_access(raw, role="staff", username="", staff_type="calling", use_type_defaults=False):
+    """Return normalized record visibility config: sections + optional course/batch filters."""
+    uname = (username or "").strip().lower()
+    if role == "manager" or uname in ("arsh", "savita"):
+        return _full_record_access()
+
+    parsed = None
+    if raw:
+        if isinstance(raw, str):
+            try:
+                parsed = json.loads(raw)
+            except Exception:
+                parsed = None
+        elif isinstance(raw, dict):
+            parsed = raw
+
+    if not isinstance(parsed, dict):
+        st = normalize_staff_type(staff_type)
+        base_sec = dict(STAFF_TYPE_DEFAULT_SECTIONS.get(st, STAFF_TYPE_DEFAULT_SECTIONS["calling"])) if use_type_defaults else {k: 1 for k in RECORD_SECTION_KEYS}
+        return {"sections": base_sec, "courses": [], "batches": []}
+
+    raw_sec = parsed.get("sections") if isinstance(parsed.get("sections"), dict) else {}
+    sections = {
+        k: (1 if raw_sec.get(k, 1) in (1, "1", True) else 0)
+        for k in RECORD_SECTION_KEYS
+    }
+    return {
+        "sections": sections,
+        "courses": _clean_str_list(parsed.get("courses")),
+        "batches": _clean_str_list(parsed.get("batches"))
+    }
+
+
+def get_current_staff_scope(cursor=None):
+    """Fetch active user's staff_type and record visibility scope; managers/owner are unrestricted."""
+    user_id = session.get("user_id")
+    username = (session.get("username") or "").strip().lower()
+    role = session.get("role") or "staff"
+
+    if username == "arsh" or user_id == 1 or role == "manager" or username == "savita":
+        return {
+            "is_unrestricted": True,
+            "staff_type": "calling",
+            "staff_type_label": STAFF_TYPE_LABELS["calling"],
+            **_full_record_access()
+        }
+
+    def _load(cur):
+        cur.execute("SELECT role, username, staff_type, record_access FROM users WHERE id = ?", (user_id,))
+        return cur.fetchone()
+
+    row = None
+    if cursor is not None:
+        row = _load(cursor)
+    else:
+        with get_db() as conn:
+            row = _load(conn.cursor())
+
+    if not row:
+        return {"is_unrestricted": False, "staff_type": "calling", "staff_type_label": "Calling Staff", "sections": {k: 0 for k in RECORD_SECTION_KEYS}, "courses": [], "batches": []}
+
+    stype = normalize_staff_type(row["staff_type"])
+    acc = normalize_record_access(row["record_access"], role=row["role"], username=row["username"], staff_type=stype)
+    is_unr = (row["role"] == "manager" or (row["username"] or "").strip().lower() in ("arsh", "savita"))
+    return {
+        "is_unrestricted": is_unr,
+        "staff_type": stype,
+        "staff_type_label": STAFF_TYPE_LABELS.get(stype, "Calling Staff"),
+        **acc
+    }
+
+
+def _staff_section_allowed(section_key, cursor=None):
+    scope = get_current_staff_scope(cursor)
+    if scope["is_unrestricted"]:
+        return True, scope
+    return bool(scope["sections"].get(section_key, 0)), scope
+
+
+def _append_scope_filters(where_parts, params, scope, course_cols=("l.course",), batch_col="l.batch"):
+    """Append parameterized SQL filters for allowed courses and batches when configured."""
+    if not scope or scope.get("is_unrestricted"):
+        return
+    courses = scope.get("courses") or []
+    if courses and course_cols:
+        lowers = [c.lower() for c in courses]
+        ph = ",".join("?" for _ in lowers)
+        or_clauses = []
+        for col in course_cols:
+            or_clauses.append(f"LOWER(TRIM(COALESCE({col}, ''))) IN ({ph})")
+            params.extend(lowers)
+        where_parts.append(f"({' OR '.join(or_clauses)})")
+    batches = scope.get("batches") or []
+    if batches and batch_col:
+        lowers = [b.lower() for b in batches]
+        ph = ",".join("?" for _ in lowers)
+        where_parts.append(f"LOWER(TRIM(COALESCE({batch_col}, ''))) IN ({ph})")
+        params.extend(lowers)
+
+
+def _record_matches_scope(row, scope, course_keys=("course",), batch_key="batch"):
+    if not scope or scope.get("is_unrestricted"):
+        return True
+    courses = scope.get("courses") or []
+    if courses:
+        allowed_c = {c.lower() for c in courses}
+        vals = {str(row.get(k) or "").strip().lower() for k in course_keys}
+        if not (vals & allowed_c):
+            return False
+    batches = scope.get("batches") or []
+    if batches and batch_key:
+        allowed_b = {b.lower() for b in batches}
+        val_b = str(row.get(batch_key) or "").strip().lower()
+        if val_b not in allowed_b:
+            return False
+    return True
+
 def get_user_permissions(user_id, username=None, role=None, perm_raw=None):
     if username == "arsh" or user_id == 1:
         return dict(ALL_PERMISSIONS)
@@ -633,6 +804,27 @@ def index():
 # -------------------------------------------------------------
 # Auth APIs
 # -------------------------------------------------------------
+def _serialize_user_payload(user_row):
+    u = dict(user_row)
+    user_perms = get_user_permissions(u["id"], u["username"], u["role"], u.get("permissions"))
+    is_super = (u["username"] == "arsh" or u["id"] == 1)
+    theme_pref = u.get("theme_preference") or "light"
+    stype = normalize_staff_type(u.get("staff_type"))
+    rec_access = normalize_record_access(u.get("record_access"), role=u["role"], username=u["username"], staff_type=stype)
+    return {
+        "id": u["id"],
+        "name": u["name"],
+        "username": u["username"],
+        "role": u["role"],
+        "is_super_admin": is_super,
+        "permissions": user_perms,
+        "theme_preference": theme_pref,
+        "staff_type": stype,
+        "staff_type_label": STAFF_TYPE_LABELS.get(stype, "Calling Staff"),
+        "record_access": rec_access
+    }
+
+
 @app.route("/api/login", methods=["POST"])
 def login():
     data = request.json or {}
@@ -650,29 +842,16 @@ def login():
         if not user or not check_password_hash(user["password_hash"], password):
             return jsonify({"error": "Invalid username or password"}), 401
 
-        session["user_id"] = user["id"]
-        session["name"] = user["name"]
-        session["username"] = user["username"]
-        session["role"] = user["role"]
-        user_perms = get_user_permissions(user["id"], user["username"], user["role"], user["permissions"])
-        session["permissions"] = user_perms
-        is_super = (user["username"] == "arsh" or user["id"] == 1)
-        session["is_super_admin"] = is_super
-        theme_pref = user["theme_preference"] if ("theme_preference" in user.keys() and user["theme_preference"]) else "light"
-        session["theme_preference"] = theme_pref
+        payload = _serialize_user_payload(user)
+        session["user_id"] = payload["id"]
+        session["name"] = payload["name"]
+        session["username"] = payload["username"]
+        session["role"] = payload["role"]
+        session["permissions"] = payload["permissions"]
+        session["is_super_admin"] = payload["is_super_admin"]
+        session["theme_preference"] = payload["theme_preference"]
 
-        return jsonify({
-            "message": "Login successful",
-            "user": {
-                "id": user["id"],
-                "name": user["name"],
-                "username": user["username"],
-                "role": user["role"],
-                "is_super_admin": is_super,
-                "permissions": user_perms,
-                "theme_preference": theme_pref
-            }
-        })
+        return jsonify({"message": "Login successful", "user": payload})
 
 
 @app.route("/api/logout", methods=["POST"])
@@ -694,34 +873,21 @@ def me():
         if "theme_preference" not in u_cols:
             cursor.execute("ALTER TABLE users ADD COLUMN theme_preference TEXT DEFAULT 'light'")
             conn.commit()
-        cursor.execute("SELECT id, name, username, role, is_active, permissions, theme_preference FROM users WHERE id = ?", (user_id,))
+        cursor.execute("SELECT id, name, username, role, is_active, permissions, theme_preference, staff_type, record_access FROM users WHERE id = ?", (user_id,))
         u = cursor.fetchone()
         if not u or not u["is_active"]:
             session.clear()
             return jsonify({"authenticated": False}), 200
-        
-        perms = get_user_permissions(u["id"], u["username"], u["role"], u["permissions"])
-        session["name"] = u["name"]
-        session["username"] = u["username"]
-        session["role"] = u["role"]
-        session["permissions"] = perms
-        is_super = (u["username"] == "arsh" or u["id"] == 1)
-        session["is_super_admin"] = is_super
-        theme_pref = u["theme_preference"] if ("theme_preference" in u.keys() and u["theme_preference"]) else "light"
-        session["theme_preference"] = theme_pref
 
-        return jsonify({
-            "authenticated": True,
-            "user": {
-                "id": u["id"],
-                "name": u["name"],
-                "username": u["username"],
-                "role": u["role"],
-                "is_super_admin": is_super,
-                "permissions": perms,
-                "theme_preference": theme_pref
-            }
-        })
+        payload = _serialize_user_payload(u)
+        session["name"] = payload["name"]
+        session["username"] = payload["username"]
+        session["role"] = payload["role"]
+        session["permissions"] = payload["permissions"]
+        session["is_super_admin"] = payload["is_super_admin"]
+        session["theme_preference"] = payload["theme_preference"]
+
+        return jsonify({"authenticated": True, "user": payload})
 
 
 @app.route("/api/me/theme", methods=["POST"])
@@ -1344,58 +1510,70 @@ def staff_get_leads():
     search = request.args.get("search", "").strip()
     today_str = date.today().isoformat()
 
-    # Staff only gets the 6 allowed fields + status & remarks + photo metadata for calling
-    query = """
-        SELECT l.id, l.name, l.father_name, l.phone, l.alt_phone, l.course, l.batch, l.city, l.status, l.next_followup_date, l.last_call_at, l.updated_at,
-               l.photo,
-               (SELECT remarks FROM call_logs WHERE lead_id = l.id ORDER BY id DESC LIMIT 1) as last_remarks,
-               (SELECT COALESCE(u.name, 'Staff') FROM call_logs cl LEFT JOIN users u ON cl.caller_id = u.id WHERE cl.lead_id = l.id ORDER BY cl.id DESC LIMIT 1) as last_caller_name,
-               (SELECT COUNT(*) FROM call_logs WHERE lead_id = l.id) as total_calls
-        FROM leads l
-        WHERE (l.record_type = 'admitted' OR l.record_type IS NULL)
-          AND (l.is_deleted = 0 OR l.is_deleted IS NULL)
-          AND COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'
-    """
-    params = []
-
-    if filter_type == "today_followups":
-        query += " AND l.status = 'FOLLOW_UP' AND DATE(l.next_followup_date) <= ?"
-        params.append(today_str)
-    elif filter_type == "new":
-        query += " AND l.status = 'NEW'"
-    elif filter_type == "exam_informed":
-        query += " AND l.status = 'EXAM_INFORMED'"
-    elif filter_type == "fee_reminder":
-        query += " AND l.status = 'FEE_REMINDER'"
-    elif filter_type == "completed":
-        query += " AND l.status IN ('COMPLETED', 'ADMISSION_DONE')"
-
-    if course_filter:
-        query += " AND l.course = ?"
-        params.append(course_filter)
-
-    if batch_filter:
-        query += " AND l.batch = ?"
-        params.append(batch_filter)
-
-    if search:
-        query += " AND (l.name LIKE ? OR l.father_name LIKE ? OR l.phone LIKE ? OR l.alt_phone LIKE ? OR l.course LIKE ? OR l.batch LIKE ? OR l.city LIKE ?)"
-        wildcard = f"%{search}%"
-        params.extend([wildcard, wildcard, wildcard, wildcard, wildcard, wildcard, wildcard])
-
-    query += " ORDER BY CASE WHEN l.status = 'FOLLOW_UP' AND DATE(l.next_followup_date) <= DATE('now') THEN 0 WHEN l.status = 'NEW' THEN 1 ELSE 2 END, l.id DESC"
-
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, scope = _staff_section_allowed("admitted", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Admitted Students section is hidden for your account."}), 403
+
+        where_parts = [
+            "(l.record_type = 'admitted' OR l.record_type IS NULL)",
+            "(l.is_deleted = 0 OR l.is_deleted IS NULL)",
+            "COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'"
+        ]
+        params = []
+        _append_scope_filters(where_parts, params, scope, ("l.course",), "l.batch")
+
+        if filter_type == "today_followups":
+            where_parts.append("l.status = 'FOLLOW_UP' AND DATE(l.next_followup_date) <= ?")
+            params.append(today_str)
+        elif filter_type == "new":
+            where_parts.append("l.status = 'NEW'")
+        elif filter_type == "exam_informed":
+            where_parts.append("l.status = 'EXAM_INFORMED'")
+        elif filter_type == "fee_reminder":
+            where_parts.append("l.status = 'FEE_REMINDER'")
+        elif filter_type == "completed":
+            where_parts.append("l.status IN ('COMPLETED', 'ADMISSION_DONE')")
+
+        if course_filter:
+            where_parts.append("l.course = ?")
+            params.append(course_filter)
+
+        if batch_filter:
+            where_parts.append("l.batch = ?")
+            params.append(batch_filter)
+
+        if search:
+            where_parts.append("(l.name LIKE ? OR l.father_name LIKE ? OR l.phone LIKE ? OR l.alt_phone LIKE ? OR l.course LIKE ? OR l.batch LIKE ? OR l.city LIKE ?)")
+            wildcard = f"%{search}%"
+            params.extend([wildcard] * 7)
+
+        query = f"""
+            SELECT l.id, l.name, l.father_name, l.phone, l.alt_phone, l.course, l.batch, l.city, l.status, l.next_followup_date, l.last_call_at, l.updated_at,
+                   l.photo,
+                   (SELECT remarks FROM call_logs WHERE lead_id = l.id ORDER BY id DESC LIMIT 1) as last_remarks,
+                   (SELECT COALESCE(u.name, 'Staff') FROM call_logs cl LEFT JOIN users u ON cl.caller_id = u.id WHERE cl.lead_id = l.id ORDER BY cl.id DESC LIMIT 1) as last_caller_name,
+                   (SELECT COUNT(*) FROM call_logs WHERE lead_id = l.id) as total_calls
+            FROM leads l
+            WHERE {' AND '.join(where_parts)}
+            ORDER BY CASE WHEN l.status = 'FOLLOW_UP' AND DATE(l.next_followup_date) <= DATE('now') THEN 0 WHEN l.status = 'NEW' THEN 1 ELSE 2 END, l.id DESC
+        """
         cursor.execute(query, params)
         rows = cursor.fetchall()
         leads = [attach_photo_meta(dict(r)) for r in rows]
 
         cursor.execute("SELECT DISTINCT course FROM leads WHERE course IS NOT NULL AND course != '' ORDER BY course ASC")
         courses = [r[0] for r in cursor.fetchall()]
+        if not scope["is_unrestricted"] and scope["courses"]:
+            allowed_c = {c.lower() for c in scope["courses"]}
+            courses = [c for c in courses if c.strip().lower() in allowed_c]
 
         cursor.execute("SELECT DISTINCT batch FROM leads WHERE batch IS NOT NULL AND batch != ''")
         raw_batches = [r[0] for r in cursor.fetchall()]
+        if not scope["is_unrestricted"] and scope["batches"]:
+            allowed_b = {b.lower() for b in scope["batches"]}
+            raw_batches = [b for b in raw_batches if b.strip().lower() in allowed_b]
         batches = sort_batches(raw_batches)
 
     return jsonify({
@@ -1410,7 +1588,9 @@ def staff_get_leads():
 def staff_get_lead_detail(lead_id):
     with get_db() as conn:
         cursor = conn.cursor()
-        # Only select allowed published fields
+        allowed, scope = _staff_section_allowed("admitted", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted for this record section."}), 403
         cursor.execute("""
             SELECT id, name, father_name, phone, alt_phone, course, batch, city, status, next_followup_date, updated_at, photo
             FROM leads WHERE id = ? AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'
@@ -1418,6 +1598,9 @@ def staff_get_lead_detail(lead_id):
         lead = cursor.fetchone()
         if not lead:
             return jsonify({"error": "Lead not found"}), 404
+        lead_dict = dict(lead)
+        if not _record_matches_scope(lead_dict, scope):
+            return jsonify({"error": "Access restricted for this student's course or batch."}), 403
 
         cursor.execute("""
             SELECT cl.*, COALESCE(u.name, 'Staff') as caller_name
@@ -1429,7 +1612,7 @@ def staff_get_lead_detail(lead_id):
         logs = [dict(r) for r in cursor.fetchall()]
 
         return jsonify({
-            "lead": attach_photo_meta(dict(lead)),
+            "lead": attach_photo_meta(lead_dict),
             "logs": logs
         })
 
@@ -1456,13 +1639,18 @@ def staff_log_call(lead_id):
 
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, scope = _staff_section_allowed("admitted", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted for Admitted Students."}), 403
         cursor.execute(
-            "SELECT id FROM leads WHERE id = ? AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'",
+            "SELECT id, course, batch FROM leads WHERE id = ? AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'",
             (lead_id,)
         )
         lead = cursor.fetchone()
         if not lead:
             return jsonify({"error": "Lead not found or pending Admin approval"}), 404
+        if not _record_matches_scope(dict(lead), scope):
+            return jsonify({"error": "Access restricted for this student's course or batch."}), 403
 
         cursor.execute("""
             INSERT INTO call_logs (lead_id, caller_id, status, remarks, next_followup_date, created_at)
@@ -1493,12 +1681,24 @@ def staff_stats():
 
     with get_db() as conn:
         cursor = conn.cursor()
+        scope = get_current_staff_scope(cursor)
+        secs = scope["sections"]
 
-        # Shared admitted students count (published only)
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
-        total_shared_leads = cursor.fetchone()[0]
+        def _scoped_count(base_where, base_params, course_cols=("l.course",), batch_col="l.batch", table_sql="leads l"):
+            wp = list(base_where)
+            pr = list(base_params)
+            _append_scope_filters(wp, pr, scope, course_cols=course_cols, batch_col=batch_col)
+            cursor.execute(f"SELECT COUNT(*) FROM {table_sql} WHERE {' AND '.join(wp)}", pr)
+            return cursor.fetchone()[0]
 
-        # My enquiries stats (published only)
+        total_shared_leads = (
+            _scoped_count(
+                ["(l.record_type = 'admitted' OR l.record_type IS NULL)", "(l.is_deleted = 0 OR l.is_deleted IS NULL)", "COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'"],
+                [], ("l.course",), "l.batch"
+            )
+            if (scope["is_unrestricted"] or secs.get("admitted")) else 0
+        )
+
         cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND assigned_to = ? AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (user_id,))
         my_enquiries_total = cursor.fetchone()[0]
 
@@ -1511,10 +1711,7 @@ def staff_stats():
         cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND assigned_to = ? AND status NOT IN ('ADMISSION_DONE', 'CANCELLED') AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (user_id,))
         my_enquiries_pending = cursor.fetchone()[0]
 
-        cursor.execute("""
-            SELECT COUNT(*) FROM call_logs
-            WHERE caller_id = ? AND DATE(created_at) = ?
-        """, (user_id, today_str))
+        cursor.execute("SELECT COUNT(*) FROM call_logs WHERE caller_id = ? AND DATE(created_at) = ?", (user_id, today_str))
         my_calls_today = cursor.fetchone()[0]
 
         cursor.execute("""
@@ -1524,30 +1721,48 @@ def staff_stats():
         """, (user_id, today_str))
         followups_due = cursor.fetchone()[0]
 
-        # Fees Pending count
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND is_fee_pending = 1")
-        total_fees_pending = cursor.fetchone()[0]
+        total_fees_pending = (
+            _scoped_count(
+                ["(l.record_type = 'admitted' OR l.record_type IS NULL)", "(l.is_deleted = 0 OR l.is_deleted IS NULL)", "COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'", "l.is_fee_pending = 1"],
+                [], ("l.course",), "l.batch"
+            )
+            if (scope["is_unrestricted"] or secs.get("fees")) else 0
+        )
 
-        # All active published institute enquiries count
-        cursor.execute("SELECT COUNT(*) FROM leads WHERE record_type = 'enquiry' AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
-        total_enquiries = cursor.fetchone()[0]
+        total_enquiries = (
+            _scoped_count(
+                ["l.record_type = 'enquiry'", "(l.is_deleted = 0 OR l.is_deleted IS NULL)", "COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'"],
+                [], ("l.course",), None
+            )
+            if (scope["is_unrestricted"] or secs.get("enquiries")) else 0
+        )
 
-        # Current Month Exam Calling info
         curr_m_code = date.today().strftime("%Y-%m")
         cursor.execute("SELECT is_visible_to_staff FROM exam_month_settings WHERE month_code = ?", (curr_m_code,))
         exam_vis_row = cursor.fetchone()
         exam_visible_to_staff = exam_vis_row["is_visible_to_staff"] if exam_vis_row else 1
 
-        cursor.execute("SELECT COUNT(*) FROM exam_students WHERE month_code = ? AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (curr_m_code,))
-        total_exam_students = cursor.fetchone()[0] if exam_visible_to_staff else 0
+        total_exam_students = (
+            _scoped_count(
+                ["es.month_code = ?", "COALESCE(es.approval_status, 'APPROVED') = 'APPROVED'"],
+                [curr_m_code], ("es.course",), "es.batch", table_sql="exam_students es"
+            )
+            if (exam_visible_to_staff and (scope["is_unrestricted"] or secs.get("exams"))) else 0
+        )
 
-        # Certificates stats
-        cursor.execute("SELECT COUNT(*) FROM certificates WHERE COALESCE(approval_status, 'APPROVED') = 'APPROVED'")
-        total_certificates = cursor.fetchone()[0]
-        cursor.execute("SELECT COUNT(*) FROM certificates WHERE COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND status = 'ARRIVED'")
-        pending_handover_certificates = cursor.fetchone()[0]
+        if scope["is_unrestricted"] or secs.get("certificates"):
+            total_certificates = _scoped_count(
+                ["COALESCE(c.approval_status, 'APPROVED') = 'APPROVED'"],
+                [], ("c.course", "c.course_name"), "c.admission_batch", table_sql="certificates c"
+            )
+            pending_handover_certificates = _scoped_count(
+                ["COALESCE(c.approval_status, 'APPROVED') = 'APPROVED'", "c.status = 'ARRIVED'"],
+                [], ("c.course", "c.course_name"), "c.admission_batch", table_sql="certificates c"
+            )
+        else:
+            total_certificates = 0
+            pending_handover_certificates = 0
 
-        # Pending submissions & edit requests waiting for admin approval (for this staff user)
         cursor.execute("SELECT COUNT(*) FROM leads WHERE created_by = ? AND approval_status = 'PENDING' AND (is_deleted = 0 OR is_deleted IS NULL)", (user_id,))
         my_p_leads = cursor.fetchone()[0]
         cursor.execute("SELECT COUNT(*) FROM certificates WHERE created_by = ? AND approval_status = 'PENDING'", (user_id,))
@@ -1574,7 +1789,10 @@ def staff_stats():
             "current_exam_month": curr_m_code,
             "total_certificates": total_certificates,
             "pending_handover_certificates": pending_handover_certificates,
-            "my_pending_submissions": my_p_leads + my_p_certs + my_p_exams + my_p_edits
+            "my_pending_submissions": my_p_leads + my_p_certs + my_p_exams + my_p_edits,
+            "staff_type": scope["staff_type"],
+            "staff_type_label": scope["staff_type_label"],
+            "record_access": {"sections": secs, "courses": scope["courses"], "batches": scope["batches"]}
         })
 
 
@@ -1587,7 +1805,7 @@ def compute_staff_performance(cursor, today_str=None):
         today_str = date.today().isoformat()
 
     cursor.execute("""
-        SELECT u.id, u.name, u.phone, u.is_active,
+        SELECT u.id, u.name, u.phone, u.is_active, COALESCE(u.staff_type, 'calling') as staff_type,
                (
                    SELECT COUNT(*) FROM call_logs cl
                    WHERE cl.caller_id = u.id AND DATE(cl.created_at) = ?
@@ -1620,6 +1838,9 @@ def compute_staff_performance(cursor, today_str=None):
     staff_list = []
     for r in cursor.fetchall():
         s = dict(r)
+        st = normalize_staff_type(s.get("staff_type"))
+        s["staff_type"] = st
+        s["staff_type_label"] = STAFF_TYPE_LABELS.get(st, "Calling Staff")
         assigned = s["enquiries_assigned"] or 0
         adm = s["admissions_done"] or 0
         s["conversion_rate"] = round((adm / assigned * 100), 1) if assigned > 0 else 0
@@ -1879,6 +2100,9 @@ def staff_request_add_lead():
     is_admin = is_real_manager_session()
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, _ = _staff_section_allowed("admitted", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Admitted Students section is hidden for your account."}), 403
         lead_id, err, status_code = _insert_student_lead(
             cursor,
             data,
@@ -2052,6 +2276,14 @@ def manager_staff():
             role = data.get("role", "staff").strip().lower()
             if role not in ("manager", "staff"):
                 role = "staff"
+            staff_type = normalize_staff_type(data.get("staff_type"))
+            rec_access = normalize_record_access(
+                data.get("record_access"),
+                role=role,
+                username=username,
+                staff_type=staff_type,
+                use_type_defaults=True
+            )
 
             perms_input = data.get("permissions", {})
             if not isinstance(perms_input, dict):
@@ -2066,32 +2298,65 @@ def manager_staff():
                 return jsonify({"error": f"Username '{username}' already exists. Choose another one."}), 400
 
             cursor.execute("""
-                INSERT INTO users (name, username, password_hash, role, phone, is_active, permissions)
-                VALUES (?, ?, ?, ?, ?, 1, ?)
-            """, (name, username, generate_password_hash(password), role, phone, json.dumps(perms_clean)))
+                INSERT INTO users (name, username, password_hash, role, phone, is_active, permissions, staff_type, record_access)
+                VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
+            """, (
+                name, username, generate_password_hash(password), role, phone,
+                json.dumps(perms_clean), staff_type, json.dumps(rec_access)
+            ))
             staff_id = cursor.lastrowid
             conn.commit()
             bump_sync_version()
 
-            role_label = "Admin" if role == "manager" else "Staff"
+            role_label = "Admin" if role == "manager" else STAFF_TYPE_LABELS.get(staff_type, "Staff")
             return jsonify({
                 "success": True,
                 "message": f"{role_label} account for '{name}' created successfully!",
                 "staff_id": staff_id
             }), 201
 
-        cursor.execute("SELECT id, name, username, role, phone, is_active, permissions, created_at FROM users ORDER BY id ASC")
+        cursor.execute("SELECT id, name, username, role, phone, is_active, permissions, COALESCE(staff_type, 'calling') as staff_type, record_access, created_at FROM users ORDER BY id ASC")
         users_list = []
         for r in cursor.fetchall():
             u = dict(r)
             u["permissions"] = get_user_permissions(u["id"], u["username"], u["role"], u.get("permissions"))
+            st = normalize_staff_type(u.get("staff_type"))
+            u["staff_type"] = st
+            u["staff_type_label"] = STAFF_TYPE_LABELS.get(st, "Calling Staff")
+            u["record_access"] = normalize_record_access(u.get("record_access"), role=u["role"], username=u["username"], staff_type=st)
             u["is_super_admin"] = (u["username"] == "arsh" or u["id"] == 1)
             users_list.append(u)
 
-        cursor.execute("SELECT id, name, username FROM users WHERE role = 'staff' AND is_active = 1 ORDER BY name ASC")
-        calling_staff = [dict(r) for r in cursor.fetchall()]
+        cursor.execute("SELECT id, name, username, COALESCE(staff_type, 'calling') as staff_type FROM users WHERE role = 'staff' AND LOWER(COALESCE(username, '')) != 'savita' AND is_active = 1 ORDER BY name ASC")
+        calling_staff = []
+        for r in cursor.fetchall():
+            sd = dict(r)
+            st = normalize_staff_type(sd.get("staff_type"))
+            sd["staff_type"] = st
+            sd["staff_type_label"] = STAFF_TYPE_LABELS.get(st, "Calling Staff")
+            calling_staff.append(sd)
 
-        return jsonify({"staff": users_list, "users": users_list, "calling_staff": calling_staff})
+        cursor.execute("""
+            SELECT DISTINCT TRIM(course) as c FROM leads WHERE course IS NOT NULL AND TRIM(course) != ''
+            UNION SELECT DISTINCT TRIM(course_name) as c FROM certificates WHERE course_name IS NOT NULL AND TRIM(course_name) != ''
+            UNION SELECT DISTINCT TRIM(course) as c FROM certificates WHERE course IS NOT NULL AND TRIM(course) != ''
+            UNION SELECT DISTINCT TRIM(course) as c FROM exam_students WHERE course IS NOT NULL AND TRIM(course) != ''
+            ORDER BY c ASC
+        """)
+        avail_courses = [r[0] for r in cursor.fetchall() if r[0]]
+        cursor.execute("""
+            SELECT DISTINCT TRIM(batch) as b FROM leads WHERE batch IS NOT NULL AND TRIM(batch) != ''
+            UNION SELECT DISTINCT TRIM(admission_batch) as b FROM certificates WHERE admission_batch IS NOT NULL AND TRIM(admission_batch) != ''
+        """)
+        avail_batches = sort_batches([r[0] for r in cursor.fetchall() if r[0]])
+
+        return jsonify({
+            "staff": users_list,
+            "users": users_list,
+            "calling_staff": calling_staff,
+            "available_courses": avail_courses,
+            "available_batches": avail_batches
+        })
 
 
 @app.route("/api/manager/staff/<int:staff_id>/toggle", methods=["POST"])
@@ -2152,13 +2417,15 @@ def manager_update_staff(staff_id):
     is_active = data.get("is_active", 1)
     role = data.get("role")
     perms_input = data.get("permissions")
+    raw_staff_type = data.get("staff_type")
+    raw_record_access = data.get("record_access")
 
     if not name or not username:
         return jsonify({"error": "Name and Username are required."}), 400
 
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT id, username, role, permissions FROM users WHERE id = ?", (staff_id,))
+        cursor.execute("SELECT id, username, role, permissions, staff_type, record_access FROM users WHERE id = ?", (staff_id,))
         target_user = cursor.fetchone()
         if not target_user:
             return jsonify({"error": "Account not found."}), 404
@@ -2185,32 +2452,33 @@ def manager_update_staff(staff_id):
         if role not in ("manager", "staff"):
             role = target_user["role"]
 
+        stype = normalize_staff_type(raw_staff_type if raw_staff_type is not None else target_user["staff_type"])
+        rec_access_obj = normalize_record_access(
+            raw_record_access if raw_record_access is not None else target_user["record_access"],
+            role=role,
+            username=username,
+            staff_type=stype
+        )
+        rec_access_json = json.dumps(rec_access_obj)
+
+        update_cols = [
+            "name = ?", "username = ?", "phone = ?", "role = ?",
+            "is_active = ?", "staff_type = ?", "record_access = ?"
+        ]
+        update_params = [name, username, phone, role, int(is_active), stype, rec_access_json]
+        if perms_json is not None:
+            update_cols.append("permissions = ?")
+            update_params.append(perms_json)
         if new_password:
-            if perms_json is not None:
-                cursor.execute("""
-                    UPDATE users SET name = ?, username = ?, phone = ?, role = ?, is_active = ?, permissions = ?, password_hash = ?
-                    WHERE id = ?
-                """, (name, username, phone, role, int(is_active), perms_json, generate_password_hash(new_password), staff_id))
-            else:
-                cursor.execute("""
-                    UPDATE users SET name = ?, username = ?, phone = ?, role = ?, is_active = ?, password_hash = ?
-                    WHERE id = ?
-                """, (name, username, phone, role, int(is_active), generate_password_hash(new_password), staff_id))
-        else:
-            if perms_json is not None:
-                cursor.execute("""
-                    UPDATE users SET name = ?, username = ?, phone = ?, role = ?, is_active = ?, permissions = ?
-                    WHERE id = ?
-                """, (name, username, phone, role, int(is_active), perms_json, staff_id))
-            else:
-                cursor.execute("""
-                    UPDATE users SET name = ?, username = ?, phone = ?, role = ?, is_active = ?
-                    WHERE id = ?
-                """, (name, username, phone, role, int(is_active), staff_id))
+            update_cols.append("password_hash = ?")
+            update_params.append(generate_password_hash(new_password))
+        update_params.append(staff_id)
+
+        cursor.execute(f"UPDATE users SET {', '.join(update_cols)} WHERE id = ?", update_params)
         conn.commit()
         bump_sync_version()
 
-    return jsonify({"success": True, "message": f"Account '{name}' details and permissions updated successfully!"})
+    return jsonify({"success": True, "message": f"Account '{name}' details, staff type and record access updated successfully!"})
 
 
 @app.route("/api/manager/staff/<int:staff_id>/change-password", methods=["POST"])
@@ -2503,46 +2771,53 @@ def staff_get_enquiries():
     scope = request.args.get("scope", "all")
     today_str = date.today().isoformat()
 
-    # All active enquiries in institute; indicates assigned staff name
-    query = """
-        SELECT l.*,
-               u.name as assigned_staff_name,
-               (SELECT remarks FROM call_logs WHERE lead_id = l.id ORDER BY id DESC LIMIT 1) as last_remarks,
-               (SELECT COUNT(*) FROM call_logs WHERE lead_id = l.id) as total_calls
-        FROM leads l
-        LEFT JOIN users u ON l.assigned_to = u.id
-        WHERE l.record_type = 'enquiry' AND (l.is_deleted = 0 OR l.is_deleted IS NULL)
-          AND COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'
-    """
-    params = []
-
-    if scope == "my":
-        query += " AND l.assigned_to = ?"
-        params.append(user_id)
-
-    if tab == "new":
-        query += " AND l.status = 'NEW'"
-    elif tab == "today_followups":
-        query += " AND l.status = 'FOLLOW_UP' AND DATE(l.next_followup_date) <= ?"
-        params.append(today_str)
-    elif tab == "admission_done":
-        query += " AND l.status = 'ADMISSION_DONE'"
-    elif tab == "cancelled":
-        query += " AND l.status = 'CANCELLED'"
-
-    if course_filter:
-        query += " AND l.course = ?"
-        params.append(course_filter)
-
-    if search:
-        query += " AND (l.name LIKE ? OR l.father_name LIKE ? OR l.phone LIKE ? OR l.alt_phone LIKE ? OR l.city LIKE ? OR l.notes LIKE ?)"
-        wildcard = f"%{search}%"
-        params.extend([wildcard, wildcard, wildcard, wildcard, wildcard, wildcard])
-
-    query += " ORDER BY CASE WHEN l.status = 'NEW' THEN 0 WHEN l.status = 'FOLLOW_UP' AND DATE(l.next_followup_date) <= DATE('now') THEN 1 WHEN l.status = 'FOLLOW_UP' THEN 2 ELSE 3 END, l.id DESC"
-
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, u_scope = _staff_section_allowed("enquiries", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Enquiries section is hidden for your account."}), 403
+
+        where_parts = [
+            "l.record_type = 'enquiry'",
+            "(l.is_deleted = 0 OR l.is_deleted IS NULL)",
+            "COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'"
+        ]
+        params = []
+        _append_scope_filters(where_parts, params, u_scope, ("l.course",), None)
+
+        if scope == "my":
+            where_parts.append("l.assigned_to = ?")
+            params.append(user_id)
+
+        if tab == "new":
+            where_parts.append("l.status = 'NEW'")
+        elif tab == "today_followups":
+            where_parts.append("l.status = 'FOLLOW_UP' AND DATE(l.next_followup_date) <= ?")
+            params.append(today_str)
+        elif tab == "admission_done":
+            where_parts.append("l.status = 'ADMISSION_DONE'")
+        elif tab == "cancelled":
+            where_parts.append("l.status = 'CANCELLED'")
+
+        if course_filter:
+            where_parts.append("l.course = ?")
+            params.append(course_filter)
+
+        if search:
+            where_parts.append("(l.name LIKE ? OR l.father_name LIKE ? OR l.phone LIKE ? OR l.alt_phone LIKE ? OR l.city LIKE ? OR l.notes LIKE ?)")
+            wildcard = f"%{search}%"
+            params.extend([wildcard, wildcard, wildcard, wildcard, wildcard, wildcard])
+
+        query = f"""
+            SELECT l.*,
+                   u.name as assigned_staff_name,
+                   (SELECT remarks FROM call_logs WHERE lead_id = l.id ORDER BY id DESC LIMIT 1) as last_remarks,
+                   (SELECT COUNT(*) FROM call_logs WHERE lead_id = l.id) as total_calls
+            FROM leads l
+            LEFT JOIN users u ON l.assigned_to = u.id
+            WHERE {' AND '.join(where_parts)}
+            ORDER BY CASE WHEN l.status = 'NEW' THEN 0 WHEN l.status = 'FOLLOW_UP' AND DATE(l.next_followup_date) <= DATE('now') THEN 1 WHEN l.status = 'FOLLOW_UP' THEN 2 ELSE 3 END, l.id DESC
+        """
         cursor.execute(query, params)
         enquiries = [attach_photo_meta(dict(r)) for r in cursor.fetchall()]
 
@@ -2560,6 +2835,9 @@ def staff_create_enquiry():
 
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, _ = _staff_section_allowed("enquiries", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Enquiries section is hidden for your account."}), 403
         enquiry_id, err, status_code = _insert_enquiry_record(
             cursor,
             data,
@@ -2595,14 +2873,19 @@ def update_enquiry_status(enquiry_id):
 
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, u_scope = _staff_section_allowed("enquiries", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Enquiries section is hidden for your account."}), 403
         # Verify ownership: manager can edit any; staff can edit their own or unassigned
         if is_manager:
-            cursor.execute("SELECT id, name FROM leads WHERE id = ? AND record_type = 'enquiry' AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (enquiry_id,))
+            cursor.execute("SELECT id, name, course FROM leads WHERE id = ? AND record_type = 'enquiry' AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'", (enquiry_id,))
         else:
-            cursor.execute("SELECT id, name FROM leads WHERE id = ? AND record_type = 'enquiry' AND COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND (assigned_to = ? OR assigned_to IS NULL)", (enquiry_id, user_id))
+            cursor.execute("SELECT id, name, course FROM leads WHERE id = ? AND record_type = 'enquiry' AND COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND (assigned_to = ? OR assigned_to IS NULL)", (enquiry_id, user_id))
         enquiry = cursor.fetchone()
         if not enquiry:
             return jsonify({"error": "Inquiry not found or access denied"}), 404
+        if not _record_matches_scope(dict(enquiry), u_scope, course_keys=("course",), batch_key=None):
+            return jsonify({"error": "Access restricted for this enquiry course."}), 403
 
         # Log call
         cursor.execute("""
@@ -2815,8 +3098,28 @@ def get_fees_students():
 
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, u_scope = _staff_section_allowed("fees", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Fees Pending section is hidden for your account."}), 403
 
-        query = """
+        where_parts = [
+            "(l.record_type = 'admitted' OR l.record_type IS NULL)",
+            "(l.is_deleted = 0 OR l.is_deleted IS NULL)",
+            "COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'",
+            "l.is_fee_pending = 1"
+        ]
+        params = []
+        _append_scope_filters(where_parts, params, u_scope, ("l.course",), "l.batch")
+
+        if search:
+            where_parts.append("""(
+                l.name LIKE ? OR l.father_name LIKE ? OR l.phone LIKE ? OR
+                l.alt_phone LIKE ? OR l.course LIKE ? OR l.batch LIKE ? OR l.city LIKE ? OR l.learner_code LIKE ?
+            )""")
+            w = f"%{search}%"
+            params.extend([w, w, w, w, w, w, w, w])
+
+        query = f"""
             SELECT l.id, l.name, l.father_name, l.phone, l.alt_phone, l.course, l.batch, l.learner_code, l.city,
                    l.fee_pending_amount, l.fee_due_date, l.fee_remarks, l.is_fee_pending, l.last_call_at, l.updated_at, l.photo,
                    u.name as last_caller_name,
@@ -2824,22 +3127,9 @@ def get_fees_students():
                    (SELECT COUNT(*) FROM call_logs WHERE lead_id = l.id) as total_calls
             FROM leads l
             LEFT JOIN users u ON l.last_caller_id = u.id
-            WHERE (l.record_type = 'admitted' OR l.record_type IS NULL)
-              AND (l.is_deleted = 0 OR l.is_deleted IS NULL)
-              AND COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'
-              AND l.is_fee_pending = 1
+            WHERE {' AND '.join(where_parts)}
+            ORDER BY l.updated_at DESC, l.name ASC
         """
-        params = []
-
-        if search:
-            query += """ AND (
-                l.name LIKE ? OR l.father_name LIKE ? OR l.phone LIKE ? OR 
-                l.alt_phone LIKE ? OR l.course LIKE ? OR l.batch LIKE ? OR l.city LIKE ? OR l.learner_code LIKE ?
-            )"""
-            w = f"%{search}%"
-            params.extend([w, w, w, w, w, w, w, w])
-
-        query += " ORDER BY l.updated_at DESC, l.name ASC"
         cursor.execute(query, params)
         fetched = cursor.fetchall()
 
@@ -2859,7 +3149,15 @@ def get_fees_students():
                 for r in fetched
             ]
 
-        cursor.execute("SELECT COUNT(*) as cnt FROM leads WHERE (record_type = 'admitted' OR record_type IS NULL) AND (is_deleted = 0 OR is_deleted IS NULL) AND COALESCE(approval_status, 'APPROVED') = 'APPROVED' AND is_fee_pending = 1")
+        cnt_where = [
+            "(l.record_type = 'admitted' OR l.record_type IS NULL)",
+            "(l.is_deleted = 0 OR l.is_deleted IS NULL)",
+            "COALESCE(l.approval_status, 'APPROVED') = 'APPROVED'",
+            "l.is_fee_pending = 1"
+        ]
+        cnt_params = []
+        _append_scope_filters(cnt_where, cnt_params, u_scope, ("l.course",), "l.batch")
+        cursor.execute(f"SELECT COUNT(*) as cnt FROM leads l WHERE {' AND '.join(cnt_where)}", cnt_params)
         total_pending = cursor.fetchone()["cnt"]
 
     return jsonify({
@@ -3016,6 +3314,8 @@ def bulk_remove_fee_pending():
 @app.route("/api/fees/log-call", methods=["POST"])
 @login_required
 def log_fee_call():
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
     data = request.json or {}
     lead_id = data.get("lead_id")
     status = data.get("status", "FEE_REMINDER").strip()
@@ -3028,6 +3328,9 @@ def log_fee_call():
 
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, _ = _staff_section_allowed("fees", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Fees Pending section is hidden for your account."}), 403
         cursor.execute("""
             INSERT INTO call_logs (lead_id, caller_id, status, remarks, next_followup_date)
             VALUES (?, ?, ?, ?, ?)
@@ -3286,13 +3589,17 @@ def get_exam_students():
     status_filter = request.args.get("status", "").strip()
     search = request.args.get("search", "").strip()
 
-    # Permission Enforcement: Staff can ONLY access current active month
-    if not is_admin:
-        if requested_month != current_code:
-            return jsonify({"error": "Staff can only view current month exams. Past exam archives are Admin-only."}), 403
+    with get_db() as conn:
+        cursor = conn.cursor()
+        allowed, u_scope = _staff_section_allowed("exams", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Call for Exam section is hidden for your account."}), 403
 
-        with get_db() as conn:
-            cursor = conn.cursor()
+        # Permission Enforcement: Staff can ONLY access current active month
+        if not is_admin:
+            if requested_month != current_code:
+                return jsonify({"error": "Staff can only view current month exams. Past exam archives are Admin-only."}), 403
+
             cursor.execute("SELECT is_visible_to_staff FROM exam_month_settings WHERE month_code = ?", (current_code,))
             st = cursor.fetchone()
             if not st or st["is_visible_to_staff"] == 0:
@@ -3303,36 +3610,39 @@ def get_exam_students():
                     "message": "Exam calling list is currently hidden by Admin."
                 })
 
-    with get_db() as conn:
-        cursor = conn.cursor()
-        query = """
+        where_parts = [
+            "es.month_code = ?",
+            "COALESCE(es.approval_status, 'APPROVED') = 'APPROVED'"
+        ]
+        params = [requested_month]
+        _append_scope_filters(where_parts, params, u_scope, ("es.course",), "es.batch")
+
+        if status_filter and status_filter != "ALL":
+            where_parts.append("es.call_status = ?")
+            params.append(status_filter)
+
+        if search:
+            where_parts.append("""(
+                es.student_name LIKE ? OR es.father_name LIKE ? OR es.phone LIKE ? OR 
+                es.alt_phone LIKE ? OR es.course LIKE ? OR es.batch LIKE ? OR es.learner_code LIKE ?
+            )""")
+            w = f"%{search}%"
+            params.extend([w, w, w, w, w, w, w])
+
+        query = f"""
             SELECT es.*,
                    CASE WHEN l.photo IS NOT NULL AND l.photo != '' THEN 1 ELSE 0 END as lead_has_photo
             FROM exam_students es
             LEFT JOIN leads l ON es.student_id = l.id
-            WHERE es.month_code = ? AND COALESCE(es.approval_status, 'APPROVED') = 'APPROVED'
+            WHERE {' AND '.join(where_parts)}
+            ORDER BY 
+                CASE es.call_status 
+                    WHEN 'NOT_CALLED' THEN 0 
+                    WHEN 'CALL_BACK' THEN 1 
+                    WHEN 'CONFIRMED' THEN 2
+                    ELSE 3 
+                END ASC, es.student_name ASC
         """
-        params = [requested_month]
-
-        if status_filter and status_filter != "ALL":
-            query += " AND es.call_status = ?"
-            params.append(status_filter)
-
-        if search:
-            query += """ AND (
-                es.student_name LIKE ? OR es.father_name LIKE ? OR es.phone LIKE ? OR 
-                es.alt_phone LIKE ? OR es.course LIKE ? OR es.batch LIKE ? OR es.learner_code LIKE ?
-            )"""
-            w = f"%{search}%"
-            params.extend([w, w, w, w, w, w, w])
-
-        query += """ ORDER BY 
-            CASE es.call_status 
-                WHEN 'NOT_CALLED' THEN 0 
-                WHEN 'CALL_BACK' THEN 1 
-                WHEN 'CONFIRMED' THEN 2
-                ELSE 3 
-            END ASC, es.student_name ASC"""
         cursor.execute(query, params)
         students = []
         for r in cursor.fetchall():
@@ -3345,17 +3655,23 @@ def get_exam_students():
                         sd["exam_end_date"] = e_dt
             students.append(sd)
 
-        cursor.execute("""
+        cnt_where = [
+            "es.month_code = ?",
+            "COALESCE(es.approval_status, 'APPROVED') = 'APPROVED'"
+        ]
+        cnt_params = [requested_month]
+        _append_scope_filters(cnt_where, cnt_params, u_scope, ("es.course",), "es.batch")
+        cursor.execute(f"""
             SELECT 
                 COUNT(*) as total,
-                SUM(CASE WHEN call_status = 'NOT_CALLED' THEN 1 ELSE 0 END) as not_called,
-                SUM(CASE WHEN call_status = 'CONFIRMED' THEN 1 ELSE 0 END) as confirmed,
-                SUM(CASE WHEN call_status = 'ABSENT' THEN 1 ELSE 0 END) as absent,
-                SUM(CASE WHEN call_status = 'CALL_BACK' THEN 1 ELSE 0 END) as call_back,
-                SUM(CASE WHEN call_status = 'FEE_ISSUE' THEN 1 ELSE 0 END) as fee_issue
-            FROM exam_students
-            WHERE month_code = ? AND COALESCE(approval_status, 'APPROVED') = 'APPROVED'
-        """, (requested_month,))
+                SUM(CASE WHEN es.call_status = 'NOT_CALLED' THEN 1 ELSE 0 END) as not_called,
+                SUM(CASE WHEN es.call_status = 'CONFIRMED' THEN 1 ELSE 0 END) as confirmed,
+                SUM(CASE WHEN es.call_status = 'ABSENT' THEN 1 ELSE 0 END) as absent,
+                SUM(CASE WHEN es.call_status = 'CALL_BACK' THEN 1 ELSE 0 END) as call_back,
+                SUM(CASE WHEN es.call_status = 'FEE_ISSUE' THEN 1 ELSE 0 END) as fee_issue
+            FROM exam_students es
+            WHERE {' AND '.join(cnt_where)}
+        """, cnt_params)
         stats_row = cursor.fetchone()
         stats = {
             "total": stats_row["total"] or 0,
@@ -3418,6 +3734,9 @@ def add_exam_student():
 
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, _ = _staff_section_allowed("exams", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Exam Calling section is hidden for your account."}), 403
         ensure_exam_month_row(cursor, month_code, month_name)
         start_date, end_date, combined_display, err = resolve_exam_dates(
             data.get("exam_start_date"),
@@ -3499,6 +3818,13 @@ def update_exam_student(student_id):
     with get_db() as conn:
         cursor = conn.cursor()
         if not is_admin:
+            allowed, u_scope = _staff_section_allowed("exams", cursor)
+            if not allowed:
+                return jsonify({"error": "Access restricted: Exam Calling section is hidden for your account."}), 403
+            cursor.execute("SELECT course, batch FROM exam_students WHERE id = ?", (student_id,))
+            ex_row = cursor.fetchone()
+            if ex_row and not _record_matches_scope(dict(ex_row), u_scope):
+                return jsonify({"error": "Access restricted for this exam student's course or batch."}), 403
             req_id, err_msg, code = _submit_staff_edit_request(
                 cursor, "exam", student_id, data,
                 session.get("user_id"), session.get("name") or session.get("username") or "Staff"
@@ -3568,6 +3894,8 @@ def add_exam_student_from_leads():
 @app.route("/api/exams/students/<int:student_id>/call", methods=["POST"])
 @login_required
 def log_exam_student_call(student_id):
+    if session.get("username") == "savita":
+        return jsonify({"error": "Owner preview account is view-only."}), 403
     data = request.json or {}
     call_status = data.get("call_status", "").strip()
     remarks = data.get("remarks", "").strip()
@@ -3579,6 +3907,9 @@ def log_exam_student_call(student_id):
 
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, _ = _staff_section_allowed("exams", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Exam Calling section is hidden for your account."}), 403
         cursor.execute("""
             UPDATE exam_students
             SET call_status = ?,
@@ -3737,6 +4068,9 @@ def staff_request_exam_student():
 
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, _ = _staff_section_allowed("exams", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Exam Calling section is hidden for your account."}), 403
         ensure_exam_month_row(cursor, month_code, month_name)
         s_dt, e_dt, comb_dt, err = resolve_exam_dates(
             data.get("exam_start_date"), data.get("exam_end_date"), data.get("exam_date", ""),
@@ -3794,30 +4128,37 @@ def get_certificates():
 
     with get_db() as conn:
         cursor = conn.cursor()
-        query = """
+        allowed, u_scope = _staff_section_allowed("certificates", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Certificates section is hidden for your account."}), 403
+
+        where_parts = ["COALESCE(c.approval_status, 'APPROVED') = 'APPROVED'"]
+        params = []
+        _append_scope_filters(where_parts, params, u_scope, ("c.course", "c.course_name"), "c.admission_batch")
+
+        if status_filter in ("ARRIVED", "COLLECTED"):
+            where_parts.append("c.status = ?")
+            params.append(status_filter)
+
+        if search:
+            where_parts.append("""(
+                c.student_name LIKE ? OR c.father_name LIKE ? OR c.learner_code LIKE ? OR
+                c.course LIKE ? OR c.course_name LIKE ? OR c.admission_batch LIKE ? OR
+                c.phone LIKE ? OR l.phone LIKE ? OR c.collected_by_name LIKE ? OR c.collected_by_phone LIKE ?
+            )""")
+            w = f"%{search}%"
+            params.extend([w] * 10)
+
+        query = f"""
             SELECT c.*,
                    COALESCE(NULLIF(c.phone, ''), l.phone, '') as resolved_phone,
                    l.photo as photo,
                    l.updated_at as lead_updated_at
             FROM certificates c
             LEFT JOIN leads l ON c.student_id = l.id
-            WHERE COALESCE(c.approval_status, 'APPROVED') = 'APPROVED'
+            WHERE {' AND '.join(where_parts)}
+            ORDER BY CASE c.status WHEN 'ARRIVED' THEN 0 ELSE 1 END, c.id DESC
         """
-        params = []
-        if status_filter in ("ARRIVED", "COLLECTED"):
-            query += " AND c.status = ?"
-            params.append(status_filter)
-
-        if search:
-            query += """ AND (
-                c.student_name LIKE ? OR c.father_name LIKE ? OR c.learner_code LIKE ? OR
-                c.course LIKE ? OR c.course_name LIKE ? OR c.admission_batch LIKE ? OR
-                c.phone LIKE ? OR l.phone LIKE ? OR c.collected_by_name LIKE ? OR c.collected_by_phone LIKE ?
-            )"""
-            w = f"%{search}%"
-            params.extend([w] * 10)
-
-        query += " ORDER BY CASE c.status WHEN 'ARRIVED' THEN 0 ELSE 1 END, c.id DESC"
         cursor.execute(query, params)
         rows = []
         for r in cursor.fetchall():
@@ -3829,14 +4170,17 @@ def get_certificates():
             d["photo_url"] = f"/api/student-photo/{d['student_id']}?v={quote(str(lead_upd or ''))}" if d["has_photo"] else ""
             rows.append(d)
 
-        cursor.execute("""
+        cnt_where = ["COALESCE(c.approval_status, 'APPROVED') = 'APPROVED'"]
+        cnt_params = []
+        _append_scope_filters(cnt_where, cnt_params, u_scope, ("c.course", "c.course_name"), "c.admission_batch")
+        cursor.execute(f"""
             SELECT COUNT(*) as total,
-                   SUM(CASE WHEN status = 'ARRIVED' THEN 1 ELSE 0 END) as arrived_count,
-                   SUM(CASE WHEN status = 'COLLECTED' THEN 1 ELSE 0 END) as collected_count,
-                   COALESCE(SUM(CASE WHEN status = 'ARRIVED' THEN total_certificates ELSE 0 END), 0) as pending_cert_docs
-            FROM certificates
-            WHERE COALESCE(approval_status, 'APPROVED') = 'APPROVED'
-        """)
+                   SUM(CASE WHEN c.status = 'ARRIVED' THEN 1 ELSE 0 END) as arrived_count,
+                   SUM(CASE WHEN c.status = 'COLLECTED' THEN 1 ELSE 0 END) as collected_count,
+                   COALESCE(SUM(CASE WHEN c.status = 'ARRIVED' THEN c.total_certificates ELSE 0 END), 0) as pending_cert_docs
+            FROM certificates c
+            WHERE {' AND '.join(cnt_where)}
+        """, cnt_params)
         st = cursor.fetchone()
         stats = {
             "total": st["total"] or 0,
@@ -3880,6 +4224,9 @@ def add_certificate():
 
     with get_db() as conn:
         cursor = conn.cursor()
+        allowed, _ = _staff_section_allowed("certificates", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Certificates section is hidden for your account."}), 403
         linked_id, linked_phone = _link_lead_for_cert(cursor, learner_code, student_name, father_name, explicit_student_id)
         final_phone = phone or linked_phone
 
@@ -3928,10 +4275,15 @@ def collect_certificate(cert_id):
 
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute("SELECT id, student_name, approval_status FROM certificates WHERE id = ?", (cert_id,))
+        allowed, u_scope = _staff_section_allowed("certificates", cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted: Certificates section is hidden for your account."}), 403
+        cursor.execute("SELECT id, student_name, approval_status, course, course_name, admission_batch FROM certificates WHERE id = ?", (cert_id,))
         row = cursor.fetchone()
         if not row:
             return jsonify({"error": "Certificate record not found."}), 404
+        if not _record_matches_scope(dict(row), u_scope, course_keys=("course", "course_name"), batch_key="admission_batch"):
+            return jsonify({"error": "Access restricted for this certificate's course or batch."}), 403
         if (row["approval_status"] or "APPROVED") != "APPROVED":
             return jsonify({"error": "This certificate is pending Admin approval before handover can be logged."}), 400
 
@@ -4144,6 +4496,9 @@ def import_certificates():
 
         with get_db() as conn:
             cursor = conn.cursor()
+            allowed, _ = _staff_section_allowed("certificates", cursor)
+            if not allowed:
+                return jsonify({"error": "Access restricted: Certificates section is hidden for your account."}), 403
             for sheet_name, rows in sheets:
                 if not rows or len(rows) < 2:
                     continue
@@ -4299,6 +4654,19 @@ def _submit_staff_edit_request(cursor, item_type, target_id, data, user_id, user
     if not existing:
         return None, "Published record not found or already deleted.", 404
 
+    sec_map = {"lead": "admitted", "enquiry": "enquiries", "certificate": "certificates", "exam": "exams"}
+    allowed, u_scope = _staff_section_allowed(sec_map[itype], cursor)
+    if not allowed:
+        return None, f"Access restricted: {_EDIT_LABEL_MAP.get(itype, itype)} section is hidden for your account.", 403
+    if itype == "lead" and not _record_matches_scope(existing, u_scope):
+        return None, "Access restricted for this student's course or batch.", 403
+    if itype == "enquiry" and not _record_matches_scope(existing, u_scope, course_keys=("course",), batch_key=None):
+        return None, "Access restricted for this enquiry's course.", 403
+    if itype == "certificate" and not _record_matches_scope(existing, u_scope, course_keys=("course", "course_name"), batch_key="admission_batch"):
+        return None, "Access restricted for this certificate's course or batch.", 403
+    if itype == "exam" and not _record_matches_scope(existing, u_scope):
+        return None, "Access restricted for this exam student's course or batch.", 403
+
     proposed = {}
     changes = []
 
@@ -4380,7 +4748,15 @@ def staff_get_editable_lead(lead_id):
         row = cursor.fetchone()
         if not row:
             return jsonify({"error": "Record not found"}), 404
-    return jsonify({"lead": attach_photo_meta(dict(row))})
+        row_dict = dict(row)
+        is_enq = (row_dict.get("record_type") or "").lower() == "enquiry"
+        sec = "enquiries" if is_enq else "admitted"
+        allowed, u_scope = _staff_section_allowed(sec, cursor)
+        if not allowed:
+            return jsonify({"error": "Access restricted for this record section."}), 403
+        if not _record_matches_scope(row_dict, u_scope, course_keys=("course",), batch_key=(None if is_enq else "batch")):
+            return jsonify({"error": "Access restricted for this record's course or batch."}), 403
+    return jsonify({"lead": attach_photo_meta(row_dict)})
 
 
 @app.route("/api/staff/records/edit", methods=["POST"])
